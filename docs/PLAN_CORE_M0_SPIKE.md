@@ -35,7 +35,25 @@ The blob must be portable between them, because LAN sync later depends on it.
 - Primitives checked: `vs --help` (`vs remote mediapp` for Windows builds; no build/packaging verb),
   `vs profiles --role lead`, skills list (none cover Tauri). This adds no VS command or rule.
 
-## Plan
+## B0 (inserted 2026-12-06, Overlord RULING Resolved<T>) — runs FIRST, other lanes wait on it
+Overlord ruling (verbatim shape): `Resolved<T> = {value: T, source: 'statement'|'user'|'derived'|'assumed',
+range?: {lo:T, hi:T}, from?: SourceRef[], math?: {formula: string, inputs: Resolved<unknown>[]}}`.
+Rules: 'derived' MUST carry math; 'statement'/'user' SHOULD carry from[]; range only when uncertain.
+Supersedes PLAN_ENGINE_M3.md:18 and PLAN_UX_M4.md:19 shapes.
+- (auto) Repo layout = pnpm workspaces (`packages/*`, `app`), matching @import/@engine/@spend-insights plans.
+- (auto) Contract package `packages/contract` (`@clearpath/contract`), platform-free TS, no deps.
+- (auto) `SourceRef = {kind: 'statement'|'txn'|'balance'|'account'|'override'|'fact', id: string}` (id = UUIDv7 string).
+  M1 schema v0 may add kinds (additive only, never rename).
+- Type-level enforcement: `Resolved<T>` is a discriminated union, so `{source:'derived'}` without `math`
+  fails to compile; helpers `stated()`, `userSet()`, `assumed()`, `derived(value, formula, inputs)`.
+
+| Block | Touches | Clashes with | Kind |
+|---|---|---|---|
+| B0 Contract: root `package.json` + `pnpm-workspace.yaml` + `tsconfig.base.json`; `packages/contract/src/{resolved,source-ref,index}.ts`; vitest + `tsc --noEmit` type tests (`// @ts-expect-error` derived-without-math); `docs/CONTRACT.md` (one page: Resolved, SourceRef, rpc envelope `{method, params}`→`{ok,result}\|{ok:false,error:{code,message}}`) | root config, `packages/contract/**`, `docs/CONTRACT.md` | @engine E1 (root package.json: Engine only adds its workspace), @import/@spend-insights local types (they swap to import) | Root cause |
+
+Done-check B0: `pnpm i && pnpm -F @clearpath/contract test && pnpm -F @clearpath/contract exec tsc --noEmit` green (Linux OK, pure TS). Merge to local main, then Buddy notifies lanes.
+
+## Plan (M0 spike)
 | Block | Touches | Clashes with | Kind |
 |---|---|---|---|
 | B1 Scaffold: `create-tauri-app` Svelte+TS+Vite in `app/`, `tauri android init`, `rpc` command with `ping`/`version`/`platform` | `app/` (new) | v1 `spike/m0/` WIP (drop it) | Root cause |
