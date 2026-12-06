@@ -23,7 +23,7 @@
  * The result is rounded half-even once (one posting).
  */
 import { daysInMonth, parseDate, type Month } from "./calendar.js";
-import { BPS_PER_UNIT, DAYS_PER_YEAR, assertCents, assertNonNegativeBps, divHalfEven, type Bps, type Cents } from "./money.js";
+import { BPS_PER_UNIT, DAYS_PER_YEAR, assertCents, assertNonNegativeBps, assertNonNegativeCents, divHalfEven, type Bps, type Cents } from "./money.js";
 import { assumed, derived, stated, type Resolved } from "./resolved.js";
 import type { DatedTxn } from "./types.js";
 
@@ -91,7 +91,7 @@ export function cycleInterest(args: CycleInterestArgs): Resolved<Cents> {
  */
 export function balanceBasis(opening: Resolved<Cents>, plannedPaymentCents?: Cents): Resolved<Cents> {
   const hi = Math.max(0, opening.value);
-  const lo = plannedPaymentCents === undefined ? 0 : Math.max(0, hi - assertCents(plannedPaymentCents, "planned payment"));
+  const lo = plannedPaymentCents === undefined ? 0 : Math.max(0, hi - assertNonNegativeCents(plannedPaymentCents, "planned payment"));
   return assumed(hi, { label: BASIS_LABEL, range: { lo, hi }, from: opening.from ?? [] });
 }
 
@@ -106,7 +106,7 @@ export function withPlannedPayment(r: Resolved<Cents>, paymentCents: Cents): Res
   const idx = inputs.findIndex((x) => x.source === "assumed" && x.label === BASIS_LABEL);
   if (idx < 0) return r;
   const basis = inputs[idx] as Resolved<Cents>;
-  const lo = Math.max(0, basis.value - assertCents(paymentCents, "planned payment"));
+  const lo = Math.max(0, basis.value - assertNonNegativeCents(paymentCents, "planned payment"));
   const next = [...inputs];
   next[idx] = assumed(basis.value, { label: BASIS_LABEL, range: { lo, hi: basis.value }, from: basis.from ?? [] });
   const opts = r.label === undefined ? {} : { label: r.label };
