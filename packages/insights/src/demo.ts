@@ -1,4 +1,5 @@
-import { detectRecurring } from './detect';
+import { detectRecurring } from '@clearpath/importer';
+import { toDetectTxns, transferTxnIds, withDisplayMerchants } from './adapt';
 import { overspendFlags } from './flags';
 import { buildFixtureLedger, FIXTURE_MONTH, FIXTURE_MONTHS, FIXTURE_TODAY } from './fixtures';
 import type { Resolved } from '@clearpath/contract';
@@ -43,7 +44,7 @@ for (const f of flags) {
 }
 
 h(`Subscriptions review (today ${FIXTURE_TODAY})`);
-for (const r of reviewSubscriptions(detectRecurring(txns), FIXTURE_TODAY)) {
+for (const r of reviewSubscriptions(withDisplayMerchants(detectRecurring(toDetectTxns(txns), { asOf: FIXTURE_TODAY, excludeTxnIds: transferTxnIds(txns) }), txns), FIXTURE_TODAY)) {
   const bits = [`${pad(r.merchant, 20)}${pad(r.cadence, 10)}latest ${usd(r.latest.value).padStart(8)}  annual ${show(r.annualCost)}`];
   if (r.priceHike) bits.push(`  PRICE HIKE +${usd(r.priceHike.delta.value)}${r.priceHike.pctBp ? ` (${(r.priceHike.pctBp.value / 100).toFixed(1)}%)` : ''}`);
   if (r.missed) bits.push(`  MISSED: expected ${r.missed.nextExpected.value}, ${r.missed.daysLate.value} days late`);
