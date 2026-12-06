@@ -1,0 +1,67 @@
+/* Clearpath UI design tokens — calm, high-contrast finance palette (>= 4.5:1 text contrast).
+   Zero external fonts or network URLs. */
+:root {
+  /* Typography */
+  --cp-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --cp-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+  /* Surfaces */
+  --cp-bg: #f8fafc;
+  --cp-surface: #ffffff;
+  --cp-surface-subtle: #f1f5f9;
+  --cp-surface-interactive: #f8fafc;
+  --cp-surface-interactive-hover: #eff6ff;
+  --cp-backdrop: rgba(15, 23, 42, 0.48);
+
+  /* Text (all >= 4.5:1 on white & subtle surfaces) */
+  --cp-text: #0f172a;
+  --cp-text-secondary: #334155;
+  --cp-text-muted: #475569;
+  --cp-accent: #1d4ed8;
+  --cp-accent-strong: #1e3a8a;
+
+  /* Borders & Focus */
+  --cp-border: #cbd5e1;
+  --cp-border-subtle: #e2e8f0;
+  --cp-border-interactive: #94a3b8;
+  --cp-focus-ring: #2563eb;
+
+  /* Source badge palettes (all text >= 4.5:1 against badge bg) */
+  --cp-badge-statement-bg: #eff6ff;
+  --cp-badge-statement-border: #bfdbfe;
+  --cp-badge-statement-text: #1e40af;
+
+  --cp-badge-user-bg: #ecfdf5;
+  --cp-badge-user-border: #a7f3d0;
+  --cp-badge-user-text: #065f46;
+
+  --cp-badge-derived-bg: #f5f3ff;
+  --cp-badge-derived-border: #ddd6fe;
+  --cp-badge-derived-text: #5b21b6;
+
+  --cp-badge-assumed-bg: #fffbeb;
+  --cp-badge-assumed-border: #fcd34d;
+  --cp-badge-assumed-text: #92400e;
+
+  /* Subtle Hypnospace-inspired pastel horizon accent (popover header only; dark text >= 14:1) */
+  --cp-header-surreal-bg: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 52%, #ecfeff 100%);
+  --cp-header-surreal-stripe: linear-gradient(90deg, #4f46e5 0%, #9333ea 50%, #0891b2 100%);
+
+  /* Spacing */
+  --cp-space-1: 0.25rem;
+  --cp-space-2: 0.5rem;
+  --cp-space-3: 0.75rem;
+  --cp-space-4: 1rem;
+  --cp-space-5: 1.25rem;
+  --cp-space-6: 1.5rem;
+
+  /* Radii & Shadows */
+  --cp-radius-sm: 0.375rem;
+  --cp-radius-md: 0.5rem;
+  --cp-radius-lg: 0.875rem;
+  --cp-radius-pill: 9999px;
+  --cp-shadow-lg: 0 20px 25px -5px rgba(15, 23, 42, 0.16), 0 8px 10px -6px rgba(15, 23, 42, 0.1);
+
+  /* Touch target minimum */
+  --cp-tap-min: 44px;
+}
