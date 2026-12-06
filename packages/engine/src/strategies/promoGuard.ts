@@ -66,6 +66,27 @@ export function balanceAtCliff(r: SimResult, debtId: string, cliff: Month): Cent
   return row.closingCents - (row.backInterest?.value ?? 0);
 }
 
+/**
+ * One promo-guard step for Show-the-math. The comparison sign reflects the two
+ * interest values only; a cheaper override rejected because it hit the month cap
+ * (where the current best did not) says so instead of printing a false "≥".
+ */
+export function guardStepText(
+  debtName: string,
+  owedCents: Cents,
+  cliff: Month,
+  overrideCents: Cents,
+  bestCents: Cents,
+  rejectedForCap: boolean,
+  adopted: boolean,
+): string {
+  return (
+    `${debtName} owes ${owedCents}¢ at its ${cliff} cliff: override ${overrideCents}¢ ${overrideCents < bestCents ? "<" : "≥"} ${bestCents}¢` +
+    (rejectedForCap ? " (override hit month cap)" : "") +
+    ` → ${adopted ? "adopted" : "kept"}`
+  );
+}
+
 /** Simulate the plan's strategy with the promo-cliff guard. */
 export function runStrategy(input: SimInput, plan: Plan): PlanRun {
   const base = simulate(input, plan);
@@ -90,7 +111,8 @@ export function runStrategy(input: SimInput, plan: Plan): PlanRun {
     const trialTargets = [...targets, { debtId: d.id, untilMonth: cliff }];
     const trial = simulate(input, plan, { priority: trialTargets });
     const trialI = interestWithBack(trial, `Interest incl. back interest (${name}, ${d.name} first until ${cliff})`);
-    const adopt = !(trial.capped && !best.capped) && trialI.value < bestI.value;
+    const rejectedForCap = trial.capped && !best.capped;
+    const adopt = !rejectedForCap && trialI.value < bestI.value;
     checks.push({
       debtId: d.id,
       cliffMonth: cliff,
@@ -101,9 +123,7 @@ export function runStrategy(input: SimInput, plan: Plan): PlanRun {
       adopted: adopt,
     });
     inputs.push(trialI);
-    steps.push(
-      `${d.name} owes ${owed}¢ at its ${cliff} cliff: override ${trialI.value}¢ ${adopt ? "<" : "≥"} ${bestI.value}¢ → ${adopt ? "adopted" : "kept"}`,
-    );
+    steps.push(guardStepText(d.name, owed, cliff, trialI.value, bestI.value, rejectedForCap, adopt));
     if (adopt) {
       best = trial;
       bestI = trialI;

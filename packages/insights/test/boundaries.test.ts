@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cmp } from '../src/compare';
 import { addCalendarMonths } from '../src/dates';
 import { overspendFlags } from '../src/flags';
-import type { RecurringSeries } from '../src/recurring-contract';
+import type { RecurringSeries } from '@clearpath/importer';
 import { spendByCategory } from '../src/rollups';
 import { reviewSubscriptions } from '../src/subscriptions';
 import { tx } from './helpers';

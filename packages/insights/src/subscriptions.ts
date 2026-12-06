@@ -1,5 +1,5 @@
 import { addDays, daysBetween } from './dates';
-import type { Cadence, RecurringSeries } from './recurring-contract';
+import type { Cadence, RecurringSeries } from '@clearpath/importer';
 import { derived, stated, type Resolved } from '@clearpath/contract';
 
 export const GRACE_DAYS: Record<Cadence, number> = { weekly: 2, biweekly: 3, monthly: 5, quarterly: 10, yearly: 15 };

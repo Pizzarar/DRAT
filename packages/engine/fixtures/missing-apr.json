@@ -1,0 +1,75 @@
+{
+  "name": "Missing APRs (large card vs tiny store card)",
+  "input": {
+    "startMonth": "2027-01",
+    "debts": [
+      {
+        "id": "visa",
+        "name": "Visa",
+        "balance": {
+          "value": 800000,
+          "source": "statement",
+          "label": "Visa balance",
+          "from": [{ "kind": "balance", "id": "01938a2b-0000-7000-8000-000000000201" }]
+        },
+        "apr": {
+          "value": 2400,
+          "source": "assumed",
+          "range": { "lo": 1000, "hi": 3600 },
+          "label": "APR not on file — assumed typical card rate"
+        },
+        "minPayment": { "kind": "fixed", "amountCents": 16000 }
+      },
+      {
+        "id": "mc",
+        "name": "Mastercard",
+        "balance": {
+          "value": 300000,
+          "source": "statement",
+          "label": "Mastercard balance",
+          "from": [{ "kind": "balance", "id": "01938a2b-0000-7000-8000-000000000202" }]
+        },
+        "apr": {
+          "value": 2200,
+          "source": "statement",
+          "label": "Mastercard APR",
+          "from": [{ "kind": "statement", "id": "01938a2b-0000-7000-8000-000000000203" }]
+        },
+        "minPayment": { "kind": "fixed", "amountCents": 6000 }
+      },
+      {
+        "id": "store",
+        "name": "Store Card",
+        "balance": {
+          "value": 15000,
+          "source": "statement",
+          "label": "Store Card balance",
+          "from": [{ "kind": "balance", "id": "01938a2b-0000-7000-8000-000000000204" }]
+        },
+        "apr": {
+          "value": 2400,
+          "source": "assumed",
+          "range": { "lo": 1000, "hi": 3600 },
+          "label": "APR not on file — assumed typical card rate"
+        },
+        "minPayment": { "kind": "fixed", "amountCents": 2500 }
+      }
+    ]
+  },
+  "plan": {
+    "monthlyBudget": {
+      "value": 60000,
+      "source": "user",
+      "label": "Monthly budget",
+      "from": [{ "kind": "override", "id": "01938a2b-0000-7000-8000-000000000205" }]
+    },
+    "strategy": "avalanche"
+  },
+  "goals": {
+    "payoffBy": "2028-06",
+    "saveBy": {
+      "targetCents": 300000,
+      "month": "2029-06"
+    }
+  }
+}

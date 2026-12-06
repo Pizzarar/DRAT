@@ -1,13 +1,14 @@
 {
   "laneId": "spend-insights",
-  "updatedAt": "2026-12-06T04:03:06.437Z",
+  "updatedAt": "2026-12-06T04:47:37.240Z",
   "units": [
     {
       "id": "SI-ADAPT",
-      "goal": "Adapter Core facts + @import recurring series -> InsightTxn/RecurringSeries; delete fallback detector",
+      "goal": "SI-ADAPT-2: import RecurringSeries types from @clearpath/importer (workspace:*), delete recurring-contract.ts",
       "files": [],
       "doneCheck": "",
-      "status": "blocked"
+      "status": "running",
+      "branch": "si-adapt-import"
     },
     {
       "id": "SI-V1",
@@ -32,8 +33,23 @@
       "goal": "SI-ADAPT-1: import Resolved/SourceRef from @clearpath/contract, join pnpm workspace",
       "files": [],
       "doneCheck": "",
-      "status": "running",
-      "branch": "si-adapt-contract"
+      "status": "done",
+      "branch": "si-adapt-contract",
+      "commit": "ff9aaa1"
+    },
+    {
+      "id": "SI-ADAPT-3",
+      "goal": "delete fallback detect.ts once @import block E detector lands; demo/fixtures use @import detector",
+      "files": [],
+      "doneCheck": "",
+      "status": "blocked"
+    },
+    {
+      "id": "SI-ADAPT-2-WA",
+      "goal": "drop /// reference to importer env.d.ts + restore types:[node] once @import exports ./types subpath",
+      "files": [],
+      "doneCheck": "",
+      "status": "blocked"
     }
   ]
 }

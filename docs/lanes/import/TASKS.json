@@ -1,6 +1,6 @@
 {
   "laneId": "import",
-  "updatedAt": "2026-12-06T04:03:00.043Z",
+  "updatedAt": "2026-12-06T04:46:42.355Z",
   "units": [
     {
       "id": "IMPORT-STORE-SWAP",
@@ -29,8 +29,9 @@
         ".gitignore"
       ],
       "doneCheck": "python -I tools/synth --seed 1 --out <tmp> twice byte-identical; pytest tools/synth",
-      "status": "running",
-      "branch": "import-a-synth"
+      "status": "done",
+      "branch": "import-a-synth",
+      "commit": "b977ec4"
     },
     {
       "id": "IMPORT-B",
@@ -38,9 +39,10 @@
       "files": [
         "packages/importer"
       ],
-      "doneCheck": "pnpm i && pnpm -F @clearpath/importer typecheck && pnpm -F @clearpath/importer test",
-      "status": "running",
-      "branch": "import-b-parse"
+      "doneCheck": "pnpm install --frozen-lockfile && pnpm -F @clearpath/importer typecheck && pnpm -F @clearpath/importer test (lockfile regenerated vs main 8a19cf3+)",
+      "status": "done",
+      "branch": "import-b-parse",
+      "commit": "b76ab99"
     },
     {
       "id": "IMPORT-CONTRACT-SWAP",
@@ -50,8 +52,62 @@
         "packages/importer/package.json"
       ],
       "doneCheck": "",
+      "status": "done",
+      "branch": "import-b-parse",
+      "commit": "b76ab99"
+    },
+    {
+      "id": "IMPORT-C",
+      "goal": "LedgerStore (memory + node:sqlite in cli/), 3-layer dedupe, chain reconcile w/ Resolved gap",
+      "files": [],
+      "doneCheck": "",
       "status": "running",
-      "branch": "import-b-parse"
+      "branch": "import-c-ledger",
+      "commit": "ecb00a1"
+    },
+    {
+      "id": "IMPORT-D",
+      "goal": "merchant normalization + categoryOf Resolved + default generic rules + learned always rules",
+      "files": [],
+      "doneCheck": "",
+      "status": "blocked",
+      "branch": "import-d-categorize",
+      "commit": "f7cbafd"
+    },
+    {
+      "id": "IMPORT-SYNTH-NITS",
+      "goal": "Review rn-0f1fca6efb2e on A: M1 document card-side debt_payment inflow leg exclusion from truth.recurring; L: promo min>payoff, README merchantKey suffix rules, unclosed files, dead code. PLUS (Buddy, if D<95% generic): emit realistic payee strings (processor prefixes, store numbers, * refs, generic-keyword-bearing names) then re-measure D",
+      "files": [
+        "tools/synth"
+      ],
+      "doneCheck": "",
+      "status": "running",
+      "branch": "import-synth-nits"
+    },
+    {
+      "id": "IMPORT-E",
+      "goal": "transfers + recurring/income/debt detection, RecurringSeries contract, P/R>=0.95",
+      "files": [],
+      "doneCheck": "",
+      "status": "running",
+      "branch": "import-e-detect",
+      "commit": "89a8eed"
+    },
+    {
+      "id": "IMPORT-PARSE-NITS",
+      "goal": "B re-review rn-e26708796819 lows: ofx.ts lineAt eager O(txns*lines) → lazy on error; money.ts '1.234,56' error reason wording",
+      "files": [
+        "packages/importer/src/parse"
+      ],
+      "doneCheck": "",
+      "status": "todo"
+    },
+    {
+      "id": "IMPORT-DETECT-NITS",
+      "goal": "",
+      "files": [],
+      "doneCheck": "",
+      "status": "todo"
     }
   ]
 }

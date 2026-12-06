@@ -22,6 +22,7 @@ import { DEFAULT_MAX_MONTHS } from "./simulate.js";
 import { strategyLabel } from "./strategies/order.js";
 import { interestWithBack, runStrategy, type PlanRun } from "./strategies/promoGuard.js";
 import type { Plan, SimInput, SimTotals, Strategy, StrategyName } from "./types.js";
+import { resolveSavingsApy } from "./waterfall.js";
 
 /** $1,000,000,000 a month: the default ceiling for budget searches. */
 export const MAX_SEARCH_BUDGET_CENTS: Cents = 100_000_000_000;
@@ -178,34 +179,45 @@ function freeCashCandidate(name: StrategyName, run: PlanRun, input: SimInput): F
 }
 
 /**
+ * freeCashSoonest's ranking: true when `a` beats `b`. Earliest first payoff
+ * (null = never, last); then larger freed minimum; then uncapped before capped
+ * (a capped run's interest is truncated, not lower); then lower interest.
+ */
+export function freeCashBetter(a: FreeCashCandidate, b: FreeCashCandidate): boolean {
+  const am = a.firstPayoffMonth.value;
+  const bm = b.firstPayoffMonth.value;
+  if (am !== bm) {
+    if (am === null) return false;
+    if (bm === null) return true;
+    return compareMonths(am, bm) < 0;
+  }
+  if (a.freedCents.value !== b.freedCents.value) return a.freedCents.value > b.freedCents.value;
+  if (a.capped !== b.capped) return !a.capped;
+  return a.interest.value < b.interest.value;
+}
+
+/**
  * The named strategy whose FIRST debt payoff comes earliest; ties → larger freed
- * minimum, then lower interest, then avalanche/snowball/cashflow order.
+ * minimum, then uncapped before capped, then lower interest, then
+ * avalanche/snowball/cashflow order.
  */
 export function freeCashSoonest(input: SimInput, plan: Plan): FreeCashAnswer {
   const runs = runAll(input, plan);
   const cands = runs.map((r, i) => freeCashCandidate(NAMED[i]!, r, input));
-  const better = (a: FreeCashCandidate, b: FreeCashCandidate): boolean => {
-    const am = a.firstPayoffMonth.value;
-    const bm = b.firstPayoffMonth.value;
-    if (am !== bm) {
-      if (am === null) return false;
-      if (bm === null) return true;
-      return compareMonths(am, bm) < 0;
-    }
-    if (a.freedCents.value !== b.freedCents.value) return a.freedCents.value > b.freedCents.value;
-    return a.interest.value < b.interest.value;
-  };
   let best = 0;
-  for (let i = 1; i < cands.length; i++) if (better(cands[i]!, cands[best]!)) best = i;
+  for (let i = 1; i < cands.length; i++) if (freeCashBetter(cands[i]!, cands[best]!)) best = i;
   const c = cands[best]!;
   const listing = cands
-    .map((x) => `${x.strategy} ${x.firstPayoffMonth.value ?? "never"} frees ${x.freedCents.value}¢ (interest ${x.interest.value}¢)`)
+    .map(
+      (x) =>
+        `${x.strategy} ${x.firstPayoffMonth.value ?? "never"} frees ${x.freedCents.value}¢ (interest ${x.interest.value}¢${x.capped ? ", capped" : ""})`,
+    )
     .join(", ");
   const inputs = cands.flatMap((x) => [x.firstPayoffMonth, x.freedCents, x.interest]);
   return {
     strategy: derived(
       c.strategy,
-      `earliest first payoff, then larger freed minimum, then lower interest: ${listing}`,
+      `earliest first payoff, then larger freed minimum, then uncapped before capped, then lower interest: ${listing}`,
       inputs,
       { label: "Strategy that frees cash soonest" },
     ),
@@ -267,6 +279,12 @@ function search(spec: SearchSpec): SearchOut {
   return { ok: true, budget: hi, lo: hi - 1, hi0 };
 }
 
+/** Search outcome text for Show-the-math; a $0 answer has no "−1¢" to miss. */
+function searchOutcome(out: { budget: Cents; hi0: Cents }): string {
+  if (out.budget === 0) return "0¢ already meets it (no search needed)";
+  return `${out.budget}¢ meets it, ${out.budget - 1}¢ misses (binary search in whole cents, bound ${out.hi0}¢)`;
+}
+
 function horizon(input: SimInput, targetMonth: Month): { n: number } | { reason: string } {
   if (!isValidMonth(targetMonth)) throw new RangeError(`targetMonth "${targetMonth}" must be YYYY-MM`);
   const n = monthsBetween(input.startMonth, targetMonth) + 1;
@@ -286,8 +304,10 @@ function knownOwed(input: SimInput, targetMonth: Month): Cents {
   return s;
 }
 
-function answerInputs(input: SimInput, run: PlanRun): Resolved<unknown>[] {
-  return [...input.debts.flatMap((d) => [d.balance, d.apr]), run.efFloor, run.savingsStart];
+function answerInputs(input: SimInput, run: PlanRun, withSavingsRate = false): Resolved<unknown>[] {
+  const base: Resolved<unknown>[] = [...input.debts.flatMap((d) => [d.balance, d.apr]), run.efFloor, run.savingsStart];
+  // The savings rate changes how fast savings reach a target, so it is an input of saveByDate's answer.
+  return withSavingsRate ? [...base, resolveSavingsApy(input)] : base;
 }
 
 /**
@@ -322,7 +342,7 @@ export function payoffByDate(
   const budgetCents = derived(
     out.budget,
     `smallest monthly budget with ${goal} and every minimum covered, under ${strategyLabel(probe.strategy)} with the promo-cliff guard: ` +
-      `${out.budget}¢ meets it, ${out.budget - 1}¢ misses (binary search in whole cents, bound ${out.hi0}¢)`,
+      searchOutcome(out),
     answerInputs(input, probe),
     { label: `Monthly amount to be debt-free by ${targetMonth}` },
   );
@@ -365,8 +385,8 @@ export function saveByDate(
   const budgetCents = derived(
     out.budget,
     `smallest monthly budget with ${goal} and every minimum covered (waterfall: minimums → emergency fund → debts → savings): ` +
-      `${out.budget}¢ meets it, ${out.budget - 1}¢ misses (binary search in whole cents, bound ${out.hi0}¢)`,
-    answerInputs(input, probe),
+      searchOutcome(out),
+    answerInputs(input, probe, true),
     { label: `Monthly amount to save ${targetCents}¢ by ${targetMonth}` },
   );
   const result = runStrategy(horizonInput, { ...plan, monthlyBudget: budgetCents });

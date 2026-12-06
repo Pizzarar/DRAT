@@ -33,7 +33,7 @@
             <DTPOSTED>20260215120000.000</DTPOSTED>
             <TRNAMT>-18.74</TRNAMT>
             <FITID>CHK202602150082</FITID>
-            <NAME>POS DEBIT 7441 SUNDIAL PIZZA #0220 TACOMA WA</NAME>
+            <NAME>MAIN ST PIZZA #0220 TACOMA WA</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -41,7 +41,7 @@
             <DTPOSTED>20260218120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-69.99</TRNAMT>
             <FITID>CHK202602180083</FITID>
-            <NAME>NIMBUSNET INTERNET</NAME>
+            <NAME>COMCAST CABLE</NAME>
             <MEMO>ACH debit</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -49,7 +49,7 @@
             <DTPOSTED>20260218</DTPOSTED>
             <TRNAMT>-50.55</TRNAMT>
             <FITID>CHK202602180084</FITID>
-            <NAME>POS DEBIT 2551 GREENLEAF MARKET #4472 SEATTLE WA</NAME>
+            <NAME>SAFEWAY #1236 SEATTLE WA</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -57,7 +57,7 @@
             <DTPOSTED>20260218120000</DTPOSTED>
             <TRNAMT>-43.32</TRNAMT>
             <FITID>CHK202602180085</FITID>
-            <NAME>POS DEBIT 7854 HARVEST HALL FOODS #0310 TACOMA WA</NAME>
+            <NAME>TRADER JOE'S #0552 TACOMA</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -65,7 +65,7 @@
             <DTPOSTED>20260218120000.000</DTPOSTED>
             <TRNAMT>-20.38</TRNAMT>
             <FITID>CHK202602180086</FITID>
-            <NAME>POS DEBIT 2062 WELLSPRING PHARMACY #0312 SEATTLE WA</NAME>
+            <NAME>CVS/PHARMACY #08812 SEATTLE</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -73,7 +73,7 @@
             <DTPOSTED>20260222120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-37.62</TRNAMT>
             <FITID>CHK202602220087</FITID>
-            <NAME>POS DEBIT 7466 TRAILHEAD FUEL #2214 TACOMA WA</NAME>
+            <NAME>SHELL OIL 57446 TACOMA</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -81,7 +81,7 @@
             <DTPOSTED>20260223</DTPOSTED>
             <TRNAMT>-128.61</TRNAMT>
             <FITID>CHK202602230088</FITID>
-            <NAME>POS DEBIT 3000 GREENLEAF MARKET #4471 SEATTLE WA</NAME>
+            <NAME>SAFEWAY #1234 SEATTLE WA</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -97,7 +97,7 @@
             <DTPOSTED>20260224120000.000</DTPOSTED>
             <TRNAMT>-14.50</TRNAMT>
             <FITID>CHK202602240090</FITID>
-            <NAME>SQ *BLUE FERN CAFE 0042 PORTLAND OR</NAME>
+            <NAME>SQ *BLUE FERN CAFE PORTLAND OR</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -105,7 +105,7 @@
             <DTPOSTED>20260224120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-14.50</TRNAMT>
             <FITID>CHK202602240091</FITID>
-            <NAME>SQ *BLUE FERN CAFE 0042 PORTLAND OR</NAME>
+            <NAME>SQ *BLUE FERN CAFE PORTLAND OR</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -121,7 +121,7 @@
             <DTPOSTED>20260227120000</DTPOSTED>
             <TRNAMT>-108.92</TRNAMT>
             <FITID>CHK202602270093</FITID>
-            <NAME>POS DEBIT 1274 GREENLEAF MARKET #4472 SEATTLE WA</NAME>
+            <NAME>SAFEWAY #1236 SEATTLE WA</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -137,7 +137,7 @@
             <DTPOSTED>20260303120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-20.67</TRNAMT>
             <FITID>CHK202603030095</FITID>
-            <NAME>SQ *BLUE FERN CAFE 0042 PORTLAND OR</NAME>
+            <NAME>SQ *BLUE FERN CAFE PORTLAND OR</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -153,7 +153,7 @@
             <DTPOSTED>20260304120000</DTPOSTED>
             <TRNAMT>-105.04</TRNAMT>
             <FITID>CHK202603040097</FITID>
-            <NAME>POS DEBIT 1962 ORCHARDMART #1190 SEATTLE WA</NAME>
+            <NAME>TARGET 00027394 SEATTLE WA</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -161,7 +161,7 @@
             <DTPOSTED>20260305120000.000</DTPOSTED>
             <TRNAMT>-19.59</TRNAMT>
             <FITID>CHK202603050098</FITID>
-            <NAME>SQ *BLUE FERN CAFE 0042 PORTLAND OR</NAME>
+            <NAME>SQ *BLUE FERN CAFE PORTLAND OR</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -169,7 +169,7 @@
             <DTPOSTED>20260305120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-48.95</TRNAMT>
             <FITID>CHK202603050099</FITID>
-            <NAME>POS DEBIT 9932 TRAILHEAD FUEL #2214 TACOMA WA</NAME>
+            <NAME>SHELL OIL 57446 TACOMA</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -177,7 +177,7 @@
             <DTPOSTED>20260305</DTPOSTED>
             <TRNAMT>150.00</TRNAMT>
             <FITID>CHK202603050100</FITID>
-            <NAME>ONLINE TRANSFER FROM SAVINGS 6104</NAME>
+            <NAME>ONLINE TRANSFER FROM SAVINGS 610</NAME>
             <MEMO>Internal transfer</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -201,7 +201,7 @@
             <DTPOSTED>20260309120000.000[-4:EDT]</DTPOSTED>
             <TRNAMT>-119.30</TRNAMT>
             <FITID>CHK202603090103</FITID>
-            <NAME>POS DEBIT 1706 ORCHARDMART #1190 SEATTLE WA</NAME>
+            <NAME>TARGET 00027394 SEATTLE WA</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -209,7 +209,7 @@
             <DTPOSTED>20260311</DTPOSTED>
             <TRNAMT>-44.02</TRNAMT>
             <FITID>CHK202603110104</FITID>
-            <NAME>POS DEBIT 5509 HARVEST HALL FOODS #0310 TACOMA WA</NAME>
+            <NAME>TRADER JOE'S #0552 TACOMA</NAME>
             <MEMO>POS purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -217,7 +217,7 @@
             <DTPOSTED>20260312120000</DTPOSTED>
             <TRNAMT>-93.93</TRNAMT>
             <FITID>CHK202603120105</FITID>
-            <NAME>BRIGHTGRID ELECTRIC AUTOPAY</NAME>
+            <NAME>PUGET SOUND ENERGY AUTOPAY</NAME>
             <MEMO>ACH debit</MEMO>
           </STMTTRN>
           <STMTTRN>
