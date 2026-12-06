@@ -58,6 +58,11 @@ export interface ParsedStatement {
   periodEnd?: string;
   txns: RawTxn[];
   closingBalance?: BalanceSnapshot;
+  /**
+   * Balance before the first txn, only when the file states it or it can be derived exactly
+   * (CSV running-balance column: earliest row balance − earliest row amount). Dated at the earliest row.
+   */
+  openingBalance?: BalanceSnapshot;
   rowsSeen: number;
 }
 

@@ -127,6 +127,8 @@ export function parseCsv(
 
   const txns: RawTxn[] = [];
   const rowBalances: BalanceSnapshot[] = [];
+  /** Row amount paired with each rowBalances entry (same index), for deriving the opening balance. */
+  const rowBalanceAmounts: number[] = [];
 
   for (let idx = 0; idx < rawDataRows.length; idx++) {
     const r = rawDataRows[idx]!;
@@ -183,6 +185,7 @@ export function parseCsv(
           balCents = 0;
         }
         rowBalances.push({ amountCents: balCents, date });
+        rowBalanceAmounts.push(amountCents);
       }
     }
   }
@@ -199,10 +202,17 @@ export function parseCsv(
   }
 
   let closingBalance: BalanceSnapshot | undefined;
+  let openingBalance: BalanceSnapshot | undefined;
   if (rowBalances.length > 0) {
     const first = rowBalances[0]!;
     const last = rowBalances[rowBalances.length - 1]!;
-    closingBalance = first.date > last.date ? first : last;
+    const newestFirst = first.date > last.date;
+    closingBalance = newestFirst ? first : last;
+    // Opening = balance before the chronologically first row = its running balance − its amount.
+    const earliestIdx = newestFirst ? rowBalances.length - 1 : 0;
+    const earliest = rowBalances[earliestIdx]!;
+    const openingCents = earliest.amountCents - rowBalanceAmounts[earliestIdx]!;
+    openingBalance = { amountCents: openingCents === 0 ? 0 : openingCents, date: earliest.date };
   }
 
   const statement: ParsedStatement = {
@@ -220,6 +230,9 @@ export function parseCsv(
   }
   if (closingBalance !== undefined) {
     statement.closingBalance = closingBalance;
+  }
+  if (openingBalance !== undefined) {
+    statement.openingBalance = openingBalance;
   }
 
   return {
