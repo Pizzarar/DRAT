@@ -1,10 +1,10 @@
 {
   "laneId": "ux",
-  "updatedAt": "2026-12-06T03:53:30.034Z",
+  "updatedAt": "2026-12-06T04:02:49.132Z",
   "units": [
     {
       "id": "UX-RPC-SWAP",
-      "goal": "Replace ui mock RPC client with @core-2 contract once published (follow-up for PLAN_UX_M4 B1/B3 workaround)",
+      "goal": "Replace packages/ui mock RPC client with Core's real RPC (incl. sources.describe in Core M1). Type swap split out as UX-CONTRACT-SWAP.",
       "files": [
         "packages/ui/src/lib/rpc/client.ts"
       ],
@@ -19,6 +19,17 @@
       "status": "running",
       "branch": "ux-m4-b1",
       "commit": "5afdf5f"
+    },
+    {
+      "id": "UX-CONTRACT-SWAP",
+      "goal": "packages/ui: delete local Resolved/SourceRef, import from @clearpath/contract (workspace:*), drop npm lockfile and join pnpm root (pnpm 12.26.0, ts ^7.0.2, vitest ^5.1.2). Runs right after B1 merges, before B4/B5; B2/B3 rebase onto it.",
+      "files": [
+        "packages/ui/src/lib/rpc/resolved.ts",
+        "packages/ui/src/lib/rpc/types.ts",
+        "packages/ui/package.json"
+      ],
+      "doneCheck": "",
+      "status": "todo"
     }
   ]
 }
