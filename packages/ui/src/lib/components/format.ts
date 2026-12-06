@@ -71,6 +71,17 @@ export function formatIsoDate(iso: string): string {
   return iso;
 }
 
+/**
+ * Collapse -0 and values that round to 0 at 2 decimal places to +0
+ * so Intl.NumberFormat never emits "-$0.00", "-0%", or "-0".
+ */
+function normalizeZero2dp(val: number): number {
+  if (val === 0 || Math.round(Math.abs(val) * 100) === 0) {
+    return 0;
+  }
+  return val;
+}
+
 export function formatScalar(
   raw: unknown,
   kind: DisplayKind,
@@ -87,16 +98,16 @@ export function formatScalar(
     return String(raw ?? '');
   }
   if (kind === 'money') {
-    return USD_FORMAT.format(n / 100);
+    return USD_FORMAT.format(normalizeZero2dp(n / 100));
   }
   if (kind === 'bps') {
-    return `${NUM_FORMAT.format(n / 100)}%`;
+    return `${NUM_FORMAT.format(normalizeZero2dp(n / 100))}%`;
   }
   if (kind === 'percent') {
     const divisor = label && /\bbps\b/i.test(label) ? 100 : 1;
-    return `${NUM_FORMAT.format(n / divisor)}%`;
+    return `${NUM_FORMAT.format(normalizeZero2dp(n / divisor))}%`;
   }
-  return NUM_FORMAT.format(n);
+  return NUM_FORMAT.format(normalizeZero2dp(n));
 }
 
 export function formatResolvedValue(

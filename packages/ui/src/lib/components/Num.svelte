@@ -13,7 +13,7 @@
   interface Props {
     r: Resolved<T>;
     kind: DisplayKind;
-    onfix?: (r: Resolved<T>) => void;
+    onfix?: (r: Resolved<unknown>) => void;
     /** Used internally by MathPopover so tapping an input drills down inside the open dialog. */
     onselect?: () => void;
     /** Optional accessible context prefix when rendered inside an inputs list. */
@@ -51,7 +51,7 @@
 
   let optionalPopoverProps = $derived({
     ...(buttonEl ? { triggerEl: buttonEl } : {}),
-    ...(onfix ? { onfix: () => onfix(r) } : {}),
+    ...(onfix ? { onfix } : {}),
   });
 
   function handleClick() {
@@ -86,7 +86,7 @@
     {/if}
   </button>
 
-  {#if r.source === 'assumed' && !onselect}
+  {#if r.source === 'assumed'}
     <button
       type="button"
       class="cp-num-fix"

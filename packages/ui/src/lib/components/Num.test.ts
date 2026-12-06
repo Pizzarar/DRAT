@@ -263,6 +263,157 @@ describe('MathPopover interactions, drill-down, provenance, and focus', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
+
+  it('normalizes -0 and values rounding to 0 across money, percent/bps, and count', () => {
+    const cases: Array<{ r: Resolved<number>; kind: 'money' | 'percent' | 'bps' | 'count'; expected: string }> = [
+      { r: stated(-0, { label: 'Neg zero cents' }), kind: 'money', expected: '$0.00' },
+      { r: stated(-0.4, { label: 'Sub-half-cent' }), kind: 'money', expected: '$0.00' },
+      { r: stated(-0.5, { label: 'Half-cent rounds away' }), kind: 'money', expected: '-$0.01' },
+      { r: stated(-0, { label: 'Neg zero pct' }), kind: 'percent', expected: '0%' },
+      { r: stated(-0.001, { label: 'Tiny neg pct' }), kind: 'percent', expected: '0%' },
+      { r: stated(-0.4, { label: 'Tiny neg APR (bps)' }), kind: 'percent', expected: '0%' },
+      { r: stated(-0.4, { label: 'Tiny neg bps' }), kind: 'bps', expected: '0%' },
+      { r: stated(-0, { label: 'Neg zero count' }), kind: 'count', expected: '0' },
+      { r: stated(-0.001, { label: 'Tiny neg count' }), kind: 'count', expected: '0' },
+    ];
+
+    for (const c of cases) {
+      const { unmount } = render(Num, { props: { r: c.r, kind: c.kind } });
+      expect(screen.getByRole('button').textContent?.trim()).toBe(c.expected);
+      unmount();
+    }
+  });
+
+  it('retains in-flight sources.describe results when drilling mid-flight and renders at both levels', async () => {
+    let resolveDescribe!: (value: Record<string, string>) => void;
+    const describeSpy = vi.fn(
+      () =>
+        new Promise<Record<string, string>>((resolve) => {
+          resolveDescribe = resolve;
+        }),
+    );
+    const slowRpc = { sources: { describe: describeSpy } };
+
+    const rootRef: SourceRef = { kind: 'override', id: 'ovr-1' };
+    const childRef: SourceRef = { kind: 'statement', id: 'stmt-1' };
+
+    const child = stated(6_000, { label: 'Card statement balance', from: [childRef] });
+    const root = derived(6_000, 'statement balance', [child], {
+      label: 'Tracked debt',
+      from: [rootRef],
+    });
+
+    render(Num, { props: { r: root, kind: 'money', rpcClient: slowRpc } });
+    await fireEvent.click(screen.getByRole('button', { name: '$60.00' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(describeSpy).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByText('Loading…')).toBeTruthy();
+
+    // Drill into child BEFORE describe resolves
+    await fireEvent.click(
+      within(dialog).getByRole('button', { name: /Card statement balance: \$60\.00/ }),
+    );
+    expect(within(dialog).getByRole('heading', { level: 2, name: 'Card statement balance' })).toBeTruthy();
+    expect(within(dialog).getByText('Loading…')).toBeTruthy();
+
+    // Now resolve the deferred describe call
+    resolveDescribe({
+      'override:ovr-1': 'User note: include card',
+      'statement:stmt-1': 'Nov 2026 PDF, line 3',
+    });
+
+    // Child level updates from the resolved batch
+    await waitFor(() => {
+      expect(within(dialog).getByText('Nov 2026 PDF, line 3')).toBeTruthy();
+    });
+    expect(within(dialog).queryByText('Loading…')).toBeNull();
+
+    // Navigate back to root: root provenance also rendered without re-fetching
+    await fireEvent.click(within(dialog).getByRole('button', { name: /Back/i }));
+    expect(within(dialog).getByRole('heading', { level: 2, name: 'Tracked debt' })).toBeTruthy();
+    expect(within(dialog).getByText('User note: include card')).toBeTruthy();
+    expect(within(dialog).queryByText('Loading…')).toBeNull();
+    expect(describeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders "<kind> (missing)" when sources.describe rejects instead of staying at Loading…', async () => {
+    const failingRpc = {
+      sources: {
+        describe: vi.fn(() => Promise.reject(new Error('IPC unavailable'))),
+      },
+    };
+
+    const val = stated(4_500, {
+      label: 'Utility charge',
+      from: [
+        { kind: 'statement', id: 's-broken' },
+        { kind: 'txn', id: 't-broken' },
+      ],
+    });
+
+    render(Num, { props: { r: val, kind: 'money', rpcClient: failingRpc } });
+    await fireEvent.click(screen.getByRole('button', { name: '$45.00' }));
+
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => {
+      expect(within(dialog).getByText('statement (missing)')).toBeTruthy();
+      expect(within(dialog).getByText('txn (missing)')).toBeTruthy();
+    });
+    expect(within(dialog).queryByText('Loading…')).toBeNull();
+  });
+
+  it('offers "fix this" on assumed inputs in the popover list and when drilled into an assumed value', async () => {
+    const onfix = vi.fn();
+    const assumedExtra = assumed(30_000, {
+      label: 'Assumed extra monthly payment',
+      range: { lo: 20_000, hi: 40_000 },
+    });
+    const userAddOn = userSet(10_000, { label: 'What-if boost' });
+    const extraBudget = derived(40_000, 'assumed extra + what-if boost', [assumedExtra, userAddOn], {
+      label: 'Extra monthly budget',
+    });
+    const minPayment = stated(5_000, { label: 'Card minimum' });
+    const totalPayment = derived(45_000, 'minimum + extra budget', [minPayment, extraBudget], {
+      label: 'Total card payment',
+    });
+
+    render(Num, { props: { r: totalPayment, kind: 'money', onfix } });
+    const trigger = screen.getByRole('button', { name: '$450.00' });
+
+    // 1. Drill to extraBudget (which lists assumedExtra in its inputs list) and click "fix this" on the input row
+    await fireEvent.click(trigger);
+    let dialog = screen.getByRole('dialog');
+    await fireEvent.click(
+      within(dialog).getByRole('button', { name: /Extra monthly budget: \$400\.00/ }),
+    );
+    const rowFixBtn = within(dialog).getByRole('button', { name: 'fix this' });
+    await fireEvent.click(rowFixBtn);
+
+    expect(onfix).toHaveBeenCalledTimes(1);
+    expect(onfix).toHaveBeenLastCalledWith(assumedExtra);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // 2. Re-open, drill all the way into assumedExtra (stack depth 3), and click "fix this" in the drilled view
+    await fireEvent.click(trigger);
+    dialog = screen.getByRole('dialog');
+    await fireEvent.click(
+      within(dialog).getByRole('button', { name: /Extra monthly budget: \$400\.00/ }),
+    );
+    await fireEvent.click(
+      within(dialog).getByRole('button', { name: /Assumed extra monthly payment: \$300\.00/ }),
+    );
+    expect(
+      within(dialog).getByRole('heading', { level: 2, name: 'Assumed extra monthly payment' }),
+    ).toBeTruthy();
+
+    const drilledFixBtn = within(dialog).getByRole('button', { name: 'fix this' });
+    await fireEvent.click(drilledFixBtn);
+
+    expect(onfix).toHaveBeenCalledTimes(2);
+    expect(onfix).toHaveBeenLastCalledWith(assumedExtra);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
 
 describe('NumGallery demo component', () => {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isDerived, type Resolved, type SourceRef } from '@clearpath/contract';
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import '../styles/tokens.css';
   import { rpc, type RpcClient } from '../rpc/client';
   import { refKey } from '../rpc/resolved';
@@ -25,7 +25,7 @@
     rootKind: DisplayKind;
     triggerEl?: HTMLElement;
     onclose: () => void;
-    onfix?: () => void;
+    onfix?: (r: Resolved<unknown>) => void;
     rpcClient?: Pick<RpcClient, 'sources'>;
   }
 
@@ -56,6 +56,11 @@
   let currentValue = $derived(formatResolvedValue(current.r, current.kind));
   let currentRange = $derived(formatResolvedRange(current.r, current.kind));
 
+  let destroyed = false;
+  onDestroy(() => {
+    destroyed = true;
+  });
+
   $effect(() => {
     const needed = new Map<string, SourceRef>();
     const addRefs = (refs?: SourceRef[]) => {
@@ -84,20 +89,26 @@
       fetchedKeys.add(key);
     }
 
-    let cancelled = false;
-    rpcClient.sources.describe({ refs }).then((result) => {
-      if (cancelled) return;
-      const next: Record<string, string> = { ...described };
-      for (const ref of refs) {
-        const key = refKey(ref);
-        next[key] = result[key] ?? `${ref.kind} (missing)`;
-      }
-      described = next;
-    });
-
-    return () => {
-      cancelled = true;
-    };
+    rpcClient.sources
+      .describe({ refs })
+      .then((result) => {
+        if (destroyed) return;
+        const next: Record<string, string> = { ...described };
+        for (const ref of refs) {
+          const key = refKey(ref);
+          next[key] = result[key] ?? `${ref.kind} (missing)`;
+        }
+        described = next;
+      })
+      .catch(() => {
+        if (destroyed) return;
+        const next: Record<string, string> = { ...described };
+        for (const ref of refs) {
+          const key = refKey(ref);
+          next[key] = `${ref.kind} (missing)`;
+        }
+        described = next;
+      });
   });
 
   onMount(() => {
@@ -111,6 +122,19 @@
     void tick().then(() => {
       returnTarget?.focus();
     });
+  }
+
+  function handleFixInPopover(target: Resolved<unknown>) {
+    const returnTarget = triggerEl;
+    onclose();
+    onfix?.(target);
+    const active = document.activeElement;
+    if (!active || active === document.body || (dialogEl && dialogEl.contains(active))) {
+      returnTarget?.focus();
+      void tick().then(() => {
+        returnTarget?.focus();
+      });
+    }
   }
 
   function drillInto(inp: Resolved<unknown>, kind: DisplayKind) {
@@ -240,14 +264,11 @@
       <div class="cp-popover-hero">
         <span class="cp-popover-value">{currentValue}</span>
         <SourceBadge source={current.r.source} />
-        {#if current.r.source === 'assumed' && onfix && stack.length === 1}
+        {#if current.r.source === 'assumed'}
           <button
             type="button"
             class="cp-popover-fix"
-            onclick={() => {
-              onfix();
-              close();
-            }}
+            onclick={() => handleFixInPopover(current.r)}
           >fix this</button>
         {/if}
       </div>
@@ -286,6 +307,7 @@
                       kind={inpKind}
                       contextLabel={inpName}
                       onselect={() => drillInto(inp, inpKind)}
+                      onfix={(target) => handleFixInPopover(target)}
                       {rpcClient}
                     />
                   </div>
