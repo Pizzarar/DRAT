@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseDollarsToCents, validateIsoDate } from '../lib/components/goals/validation';
+import { parseDollarsToCents, validateGoalForm, validateIsoDate } from '../lib/components/goals/validation';
 import { createMockRpc } from '../lib/rpc/mock';
 import Goals from './Goals.svelte';
 
@@ -30,6 +30,42 @@ describe('Goal validation helpers', () => {
     expect(parseDollarsToCents('12.345', { allowZero: false, fieldName: 'Target amount' }).ok).toBe(false);
     expect(validateIsoDate('2026-02-29').ok).toBe(false);
     expect(validateIsoDate('2028-02-29')).toEqual({ ok: true, date: '2028-02-29' });
+  });
+});
+
+describe('parseDollarsToCents edge cases', () => {
+  const f = { allowZero: false, fieldName: 'Target amount' };
+  it('accepts commas only in valid thousands positions', () => {
+    expect(parseDollarsToCents('1,234.56', f)).toEqual({ ok: true, cents: 123_456 });
+    expect(parseDollarsToCents('1,234,567', f)).toEqual({ ok: true, cents: 123_456_700 });
+    for (const bad of ['1,2,3', '12,34', '1,23,456', ',123', '1234,567', '1,234,']) {
+      expect(parseDollarsToCents(bad, f).ok, bad).toBe(false);
+    }
+  });
+  it('accepts ".5" and "5."', () => {
+    expect(parseDollarsToCents('.5', f)).toEqual({ ok: true, cents: 50 });
+    expect(parseDollarsToCents('5.', f)).toEqual({ ok: true, cents: 500 });
+    expect(parseDollarsToCents('.', f).ok).toBe(false);
+  });
+  it('gives a third decimal place its own precision message; keeps other errors', () => {
+    const r = parseDollarsToCents('12.345', f);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/2 decimal places/i);
+    const neg = parseDollarsToCents('-5', f);
+    if (!neg.ok) expect(neg.error).toMatch(/cannot be negative/i);
+    const empty = parseDollarsToCents('  ', f);
+    if (!empty.ok) expect(empty.error).toMatch(/^Enter a/);
+    const big = parseDollarsToCents('99999999999999999', f);
+    if (!big.ok) expect(big.error).toMatch(/too large/i);
+    expect(validateIsoDate('2026-13-01').ok).toBe(false);
+  });
+  it('validateGoalForm returns only changed fields', () => {
+    const init = { targetCents: 100_00, targetDate: '2027-01-01', monthlyCents: 10_00 };
+    const res = validateGoalForm(
+      { targetDollars: '100.00', targetDate: '2027-01-01', monthlyDollars: '20' },
+      init,
+    );
+    expect(res).toEqual({ ok: true, patch: { monthlyCents: 2_000 } });
   });
 });
 
@@ -212,5 +248,43 @@ describe('Goals route', () => {
 
     await fireEvent.click(within(alert).getByRole('button', { name: /try again/i }));
     expect(await screen.findByText(/No savings targets are tracked yet/i)).toBeTruthy();
+  });
+
+  it('editing only the monthly amount sends only monthlyCents and leaves target/date sources unchanged', async () => {
+    const mockRpc = createMockRpc();
+    const before = await mockRpc.getGoals();
+    const tripBefore = before.goals.find((g) => g.id === 'trip')!;
+    const updateSpy = vi.spyOn(mockRpc, 'updateGoal');
+
+    render(Goals, { props: { rpcClient: mockRpc } });
+    const tripCard = await screen.findByRole('article', { name: /Coastline trip/i });
+    await fireEvent.click(within(tripCard).getByRole('button', { name: /Edit Coastline trip/i }));
+    const dialog = screen.getByRole('dialog', { name: /Coastline trip/i });
+    await fireEvent.input(within(dialog).getByLabelText(/Monthly contribution/i), {
+      target: { value: '300.00' },
+    });
+    await fireEvent.click(within(dialog).getByRole('button', { name: /Save goal/i }));
+
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+    expect(updateSpy).toHaveBeenCalledWith('trip', { monthlyCents: 30_000 });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const after = await mockRpc.getGoals();
+    const tripAfter = after.goals.find((g) => g.id === 'trip')!;
+    expect(tripAfter.target.source).toBe(tripBefore.target.source);
+    expect(tripAfter.targetDate.source).toBe(tripBefore.targetDate.source);
+    expect(tripAfter.monthlyContribution.source).toBe('user');
+  });
+
+  it('skips the RPC and just closes when nothing changed', async () => {
+    const mockRpc = createMockRpc();
+    const updateSpy = vi.spyOn(mockRpc, 'updateGoal');
+    render(Goals, { props: { rpcClient: mockRpc } });
+    const tripCard = await screen.findByRole('article', { name: /Coastline trip/i });
+    await fireEvent.click(within(tripCard).getByRole('button', { name: /Edit Coastline trip/i }));
+    const dialog = screen.getByRole('dialog', { name: /Coastline trip/i });
+    await fireEvent.click(within(dialog).getByRole('button', { name: /Save goal/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(updateSpy).not.toHaveBeenCalled();
   });
 });

@@ -11,7 +11,7 @@
     goal: SavingsGoal;
     triggerEl?: HTMLElement;
     onclose: () => void;
-    onsave: (patch: Required<GoalPatch>) => Promise<void>;
+    onsave: (patch: GoalPatch) => Promise<void>;
   }
 
   let { goal, triggerEl, onclose, onsave }: Props = $props();
@@ -61,11 +61,14 @@
     if (saving) return;
 
     submitError = null;
-    const result = validateGoalForm({
-      targetDollars,
-      targetDate,
-      monthlyDollars,
-    });
+    const result = validateGoalForm(
+      { targetDollars, targetDate, monthlyDollars },
+      {
+        targetCents: goal.target.value,
+        targetDate: goal.targetDate.value,
+        monthlyCents: goal.monthlyContribution.value,
+      },
+    );
 
     if (!result.ok) {
       errors = result.errors;
@@ -81,6 +84,10 @@
     }
 
     errors = {};
+    if (Object.keys(result.patch).length === 0) {
+      close();
+      return;
+    }
     saving = true;
     try {
       const returnTarget = triggerEl;

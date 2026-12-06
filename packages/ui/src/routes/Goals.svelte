@@ -20,15 +20,21 @@
   let editingGoal = $state<SavingsGoal | null>(null);
   let editTriggerEl = $state<HTMLElement | null>(null);
 
+  let loadSeq = 0;
+
   async function loadGoals() {
+    const seq = ++loadSeq;
     loading = true;
     loadError = null;
     try {
-      summary = await rpcClient.getGoals();
+      const next = await rpcClient.getGoals();
+      if (seq !== loadSeq) return;
+      summary = next;
     } catch (err) {
+      if (seq !== loadSeq) return;
       loadError = err instanceof Error ? err.message : 'Unable to load savings goals.';
     } finally {
-      loading = false;
+      if (seq === loadSeq) loading = false;
     }
   }
 
@@ -46,10 +52,12 @@
     editTriggerEl = null;
   }
 
-  async function handleSaveGoal(patch: Required<GoalPatch>) {
+  async function handleSaveGoal(patch: GoalPatch) {
     if (!editingGoal) return;
     const goalName = editingGoal.name;
     const updated = await rpcClient.updateGoal(editingGoal.id, patch);
+    loadSeq++; // the save response is newest; invalidate any in-flight older fetch
+    loading = false;
     summary = updated;
     statusMessage = `Updated ${goalName}.`;
     closeEdit();

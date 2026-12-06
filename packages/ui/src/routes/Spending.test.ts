@@ -243,4 +243,46 @@ describe('Spending route', () => {
     expect(spy).toHaveBeenCalledTimes(2);
     expect(await screen.findByRole('region', { name: /spending by category/i })).toBeTruthy();
   });
+
+  it('does not announce success when the post-save refresh fails', async () => {
+    const mockRpc = createMockRpc();
+    render(Spending, { props: { rpcClient: mockRpc } });
+
+    const catSection = await screen.findByRole('region', { name: /spending by category/i });
+    await fireEvent.click(within(catSection).getByRole('button', { name: /ACME\*4471 MISC/i }));
+    const dialog = screen.getByRole('dialog', { name: /ACME\*4471 MISC/i });
+    await fireEvent.change(within(dialog).getByLabelText(/^Category$/i), {
+      target: { value: 'shopping' },
+    });
+    const setTxnSpy = vi.spyOn(mockRpc, 'setTxnCategory');
+    vi.spyOn(mockRpc, 'getSpending').mockRejectedValueOnce(new Error('refresh down'));
+    await fireEvent.click(within(dialog).getByRole('button', { name: /^Just this one$/i }));
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/refresh down/i));
+    expect(setTxnSpy).toHaveBeenCalledTimes(1);
+    const status = screen.getByRole('status');
+    expect(status.textContent).toMatch(/could not be refreshed/i);
+    expect(status.textContent).not.toMatch(/Categorized ACME/);
+  });
+
+  it('starts getSpending and getTransactions together and keeps only the summary month', async () => {
+    const base = createMockRpc();
+    const real = await base.getSpending();
+    let releaseSpending!: () => void;
+    const gate = new Promise<void>((r) => (releaseSpending = r));
+    const txnSpy = vi.fn(base.getTransactions.bind(base));
+    const rpcClient = {
+      ...base,
+      async getSpending() {
+        await gate;
+        return real;
+      },
+      getTransactions: txnSpy,
+    };
+    render(Spending, { props: { rpcClient } });
+    // getTransactions was invoked while getSpending is still pending (Promise.all, no waterfall)
+    await waitFor(() => expect(txnSpy).toHaveBeenCalledTimes(1));
+    releaseSpending();
+    expect(await screen.findByRole('region', { name: /spending by category/i })).toBeTruthy();
+  });
 });

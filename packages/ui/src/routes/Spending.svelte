@@ -38,20 +38,32 @@
     return Math.max(...summary.monthlySeries.map((m) => m.total.value), 0);
   });
 
-  async function fetchSpendingData(showSpinner: boolean) {
+  let fetchSeq = 0;
+
+  /** Returns true when this call's data was applied (false on error; a superseded call yields to the newer fetch and reports true). */
+  async function fetchSpendingData(showSpinner: boolean): Promise<boolean> {
+    const seq = ++fetchSeq;
     if (showSpinner) {
       loading = true;
     }
     loadError = null;
     try {
-      const sp = await rpcClient.getSpending();
-      const txns = await rpcClient.getTransactions(sp.month);
+      // Both reads start together so they reflect the same moment; the month filter is applied
+      // client-side because the month is only known from the summary.
+      const [sp, allTxns] = await Promise.all([
+        rpcClient.getSpending(),
+        rpcClient.getTransactions(),
+      ]);
+      if (seq !== fetchSeq) return true;
       summary = sp;
-      transactions = txns;
+      transactions = allTxns.filter((t) => t.date.startsWith(sp.month));
+      return true;
     } catch (err) {
+      if (seq !== fetchSeq) return true;
       loadError = err instanceof Error ? err.message : 'Unable to load spending summary.';
+      return false;
     } finally {
-      loading = false;
+      if (seq === fetchSeq) loading = false;
     }
   }
 
@@ -79,12 +91,16 @@
         categoryId: choice.categoryId,
       });
     }
-    await fetchSpendingData(false);
+    const refreshed = await fetchSpendingData(false);
+    closeCategorySheet();
+    if (!refreshed) {
+      statusMessage = `Saved the category for ${targetTxn.merchant}, but the spending view could not be refreshed. Try again to see updated totals.`;
+      return;
+    }
     const label = getCategoryLabel(choice.categoryId);
     statusMessage = choice.applyRule
       ? `Categorized ${targetTxn.merchant} as ${label} for all transactions.`
       : `Categorized ${targetTxn.merchant} as ${label} for this transaction.`;
-    closeCategorySheet();
   }
 </script>
 
