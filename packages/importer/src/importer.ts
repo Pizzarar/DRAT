@@ -22,10 +22,12 @@ async function resolveAccount(
       `${options.fileName}: statement has no account id; pass ParseStatementOptions.accountId (CSV) or ImportOptions.accountId`
     );
   }
-  return (
-    (await store.findAccountByKey(key)) ??
-    (await store.createAccount({ externalKey: key, type: parsed.accountType ?? null }))
-  );
+  const type = parsed.accountType ?? null;
+  const found = await store.findAccountByKey(key);
+  if (!found) return store.createAccount({ externalKey: key, type });
+  // Backfill: a CSV (no type) may have created the account before an OFX stated it. First stated type wins.
+  if (found.type === null && type !== null) return store.setAccountType(found.id, type);
+  return found;
 }
 
 export async function importStatement(

@@ -53,6 +53,8 @@ for (const { name, make } of storeFactories) {
       expect(await store.findAccountByKey('nope')).toBeNull();
       await expect(store.createAccount({ externalKey: 'ACCT-1', type: null })).rejects.toThrow();
       expect(await store.listAccounts()).toEqual([acct]);
+      expect(await store.setAccountType(acct.id, 'savings')).toEqual({ ...acct, type: 'savings' });
+      await expect(store.setAccountType('missing', null)).rejects.toThrow();
     });
 
     it('enforces unique (accountId, fileSha256) for statements', async () => {

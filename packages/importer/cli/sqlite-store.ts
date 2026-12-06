@@ -195,6 +195,12 @@ export class SqliteLedgerStore implements LedgerStore {
     return (await this.getAccount(id))!;
   }
 
+  async setAccountType(id: string, type: AccountType | null): Promise<LedgerAccount> {
+    const res = this.db.prepare('UPDATE accounts SET type = ? WHERE id = ?').run(type, id);
+    if (Number(res.changes) === 0) throw new Error(`Unknown account ${id}`);
+    return (await this.getAccount(id))!;
+  }
+
   async listAccounts(): Promise<LedgerAccount[]> {
     return this.all('SELECT rowid, * FROM accounts ORDER BY rowid').map(toAccount);
   }

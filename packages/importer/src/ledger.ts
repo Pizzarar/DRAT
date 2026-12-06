@@ -9,6 +9,7 @@
 // Platform-free: no node:* imports. IDs are UUIDv7 minted at insert (parsers stay deterministic).
 // Invariant: (accountId, dedupeKey) is unique for txns; (accountId, fileSha256) is unique for statements.
 import { uuidv7 } from './id.js';
+import type { AccountType } from './types.js';
 import type {
   LedgerAccount,
   LedgerBalance,
@@ -33,6 +34,8 @@ export interface LedgerStore {
   getAccount(id: string): Promise<LedgerAccount | null>;
   findAccountByKey(externalKey: string): Promise<LedgerAccount | null>;
   createAccount(input: NewAccount): Promise<LedgerAccount>;
+  /** Set the account type (used to backfill when a CSV created the account before an OFX named its type). */
+  setAccountType(id: string, type: AccountType | null): Promise<LedgerAccount>;
   /** Sorted by insertion order. */
   listAccounts(): Promise<LedgerAccount[]>;
 
@@ -146,6 +149,14 @@ export class MemoryLedgerStore implements LedgerStore {
     };
     this.state.accounts.set(acct.id, acct);
     return acct;
+  }
+
+  async setAccountType(id: string, type: AccountType | null): Promise<LedgerAccount> {
+    const cur = this.state.accounts.get(id);
+    if (!cur) throw new Error(`Unknown account ${id}`);
+    const next: LedgerAccount = { ...cur, type };
+    this.state.accounts.set(id, next);
+    return next;
   }
 
   async listAccounts(): Promise<LedgerAccount[]> {
