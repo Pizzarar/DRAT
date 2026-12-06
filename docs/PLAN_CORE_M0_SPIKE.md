@@ -1,62 +1,63 @@
-# PLAN · Core M0 packaging spike (`core-2`)
+# PLAN · Core M0 spike v2: Tauri 2 desktop + Android (`core-2`)
 
-Buddy: Core · 2026-12-06 · Crunch mode (auto)
+Buddy: Core · 2026-12-06 · Crunch mode (auto). **v2 supersedes the pywebview/PyInstaller v1.**
 
 ## Idea
-De-risk the hub's stack ruling before any schema/UI work: prove pywebview + Svelte/TS + Python
-freeze into ONE Windows exe, with the encrypted in-memory SQLite save/load path working. If it
-fights us, switch to Tauri now while it's cheap (RPC stays JSON-RPC-shaped, so UI survives).
+Before any schema or UI work, prove that one Svelte/TS codebase ships via Tauri 2 as a Windows desktop
+app AND a sideloaded Android APK. Both builds must open the same encrypted local SQLite vault format.
+The blob must be portable between them, because LAN sync later depends on it.
 
-## Owner's words (verbatim)
-- "Pick your lean and go" (Crunch mode ON, 2026-12-06)
-- Hub ruling (docs/brainstorm/drat.md): "Stack: pywebview + Svelte/TS UI + Python in ONE frozen
-  process (not Tauri sidecar)… Storage: plain SQLite in memory, whole DB AES-GCM-encrypted at rest
-  (Argon2id key), atomic save… Add recovery key at setup… Windows only v1… No network at all in v1."
+## Owner's words (verbatim, via hub)
+- "i would want full mobile funtioanlity" (~10:43 PM ET Dec 5)
+- "android" (~10:44 PM ET Dec 5)
+- "Pick your lean and go" (Crunch mode ON)
+- Hub Decided (docs/brainstorm/drat.md): Tauri 2 + TS everywhere; Python only for tooling;
+  personal use, run from source OK, no installer/signing; sideloaded APK, no Play Store;
+  2-way LAN sync with QR pairing, append-only facts with UUIDs; storage = whole-DB AES-GCM blob,
+  Argon2id, atomic save, recovery key; no internet in v1.
 
 ## Decided
-- (auto) Core owns the ledger schema + RPC contract (master SPEC.md). @import/@engine propose
-  changes; Core merges. @ingest's "owns the shared ledger schema" claim is overridden; @ingest
-  overlaps @import (flagged to hub, not deleted).
-- (auto) M0 spike before schema/spec. Spike code lives in `spike/m0/` and is throwaway; what
-  survives is the findings doc + the crypto/save module if it's clean.
-- Primitives checked: `vs --help` (no packaging/build verb; `vs remote mediapp` = Windows 10.0.26300,
-  WebView2 158, Python 3.14.7 → use it for the Windows done-check), `vs profiles --role lead`.
-  No skills cover pywebview packaging. Nothing to reuse; this adds no VS command/rule.
-- Freezer: try PyInstaller first (onedir + onefile both measured); Nuitka only if PyInstaller fails.
-- Crypto libs: `cryptography` (AESGCM) + `argon2-cffi` (Argon2id, low-level hash_secret_raw).
-- Envelope: header {magic, version, kdf params, salt, nonce} + AES-GCM(sqlite `serialize()` bytes),
-  header as AAD. Two key slots: password-derived KEK and recovery-key KEK both wrap one random DEK.
-- Atomic save: write `file.tmp` → fsync → `os.replace` → keep `file.bak` of previous.
-- Zero network: no CDN fonts/scripts; Svelte build is bundled into the exe and loaded via file/http-local
-  served by pywebview only.
+- (auto) Core keeps ownership of the schema and RPC contract. Facts get UUIDv7 ids, are append-only,
+  and carry `device_id` and `created_at` (needed for the sync merge rule; schema v0 comes in M1, not here).
+- (auto) Vault lives in **Rust** (Tauri command), not WASM in the webview:
+  `rusqlite` (bundled) in-memory DB + `serialize`/`deserialize`, `aes-gcm`, `argon2` (Argon2id),
+  random DEK wrapped by password-KEK and recovery-KEK, envelope header used as AAD.
+  Why: native Argon2 speed on the phone, the key never sits in the JS heap, and the same crate
+  compiles for both targets. Alt rejected for now: sql.js + WebCrypto + argon2-wasm, which is pure TS
+  but slow and memory-hungry on Android. FINDINGS must say if Rust fought us.
+- (auto) A single JSON-RPC-shaped Tauri command `rpc(method, params)` is the contract surface.
+  The TS engine and parsers run in the webview and talk to storage only through it.
+- (auto) Atomic save: tmp → fsync → rename, keep `.bak`. On Android, use the app-private files dir.
+- (auto) Builds: Windows on `mediapp` (it has cargo, node, MSVC, JDK 17, and Rust android targets).
+  The Android SDK and NDK are missing there (ANDROID_HOME is set but the dir doesn't exist): Lead installs them
+  (sdkmanager: platform-tools, a platforms;android-34+ level, build-tools, ndk). Linux has no Rust/SDK, so
+  don't build there; plain `npm` unit tests are fine. APK = debug or self-signed release, arm64.
+- Primitives checked: `vs --help` (`vs remote mediapp` for Windows builds; no build/packaging verb),
+  `vs profiles --role lead`, skills list (none cover Tauri). This adds no VS command or rule.
 
 ## Plan
 | Block | Touches | Clashes with | Kind |
 |---|---|---|---|
-| B1 Skeleton: Svelte+TS (Vite) UI calling Python via pywebview `js_api`, single JSON-RPC `call(method, params)` entry, `ping`/`version` methods | `spike/m0/ui/`, `spike/m0/app/` | none | Root cause |
-| B2 Vault: in-memory sqlite3, `serialize`/`deserialize`, envelope encrypt/decrypt, DEK + 2 key slots (password, recovery key shown once), atomic save + .bak; RPC `vault.create/open/save/lock`; pytest incl. wrong-password, tampered byte, kill-mid-save (tmp left behind, original intact) | `spike/m0/app/vault.py`, `spike/m0/tests/` | none | Root cause |
-| B3 Freeze: PyInstaller spec, build on `mediapp` via `vs remote` (Windows-native build; no cross-compile). Record exe size (onedir/onefile), cold start to first paint, memory | `spike/m0/build/`, `spike/m0/FINDINGS.md` | none | Root cause |
-| B4 Verdict: FINDINGS.md: go/no-go on pywebview vs Tauri, numbers, gotchas (WebView2 missing path, AV false positives on unsigned onefile, Defender SmartScreen), recommendation for M1 scaffold | `spike/m0/FINDINGS.md`, `docs/brainstorm/core-2.md` (Buddy updates) | none | Root cause |
+| B1 Scaffold: `create-tauri-app` Svelte+TS+Vite in `app/`, `tauri android init`, `rpc` command with `ping`/`version`/`platform` | `app/` (new) | v1 `spike/m0/` WIP (drop it) | Root cause |
+| B2 Vault (Rust): `vault.create/open/save/lock/exec/query` over rpc, 2 key slots, recovery key shown once; `cargo test` covering wrong password, tampered byte, recovery-key open, tmp left behind mid-save keeps original intact, and a golden blob fixture both platforms open | `app/src-tauri/src/vault.rs`, tests | none | Root cause |
+| B3 Windows build on mediapp: `npm run tauri build` (or `tauri dev`), launch, UI does create → insert row → save → quit → reopen shows row; record exe size, cold start, RAM; no non-loopback TCP | `app/`, `app/FINDINGS.md` | none | Root cause |
+| B4 Android build on mediapp: install SDK/NDK, `tauri android build --apk --target aarch64`, then run the same round-trip on an emulator (or record that only build was verified). Copy the blob desktop→emulator via adb and confirm it opens (portability) | `app/src-tauri/gen/android/`, FINDINGS | none | Root cause |
+| B5 FINDINGS.md: go/no-go, numbers (APK size, Argon2 time on emulator vs desktop), gotchas, recommendation for the M1 scaffold | `app/FINDINGS.md` | none | Root cause |
 
-Order: B1 → B2 (parallel OK) → B3 → B4.
+Order: B1 → B2 → B3 → B4 → B5. B4 may start the SDK install in parallel with B2/B3.
 
-## Done-check (Lead runs, pastes raw output)
-1. `cd spike/m0 && python -m pytest -q` green (Linux + on mediapp).
-2. On mediapp: built exe launches, UI shows `ping` round-trip + vault create → save → quit → reopen
-   shows the same row. Screenshot crop (small) or log line proof.
-3. Kill test on mediapp: `taskkill /F` during a save loop → reopen succeeds from file or .bak.
-4. Network check: no outbound connections during a run (`Get-NetTCPConnection -OwningProcess`
-   shows none to non-loopback).
-5. FINDINGS.md has the numbers + a one-line go/no-go.
+## Done-check (Lead pastes raw output)
+1. `cargo test` green on mediapp. 2. Windows app round-trip log or a small crop. 3. APK built (path and size).
+4. Emulator round-trip or explicit "build-only". 5. Cross-platform blob opens. 6. FINDINGS with go/no-go.
 
-Tryable build = the B3 exe on mediapp (owner can run it there).
+Tryable build: the Windows app on mediapp plus an APK file. Owner sideloads the APK on their phone (offscreen ask from Buddy).
 
 ## Which lead
-Fresh `Lead - Claude` in lane `core-2` (none was live).
+Core Lead rn-906e48356c09 (already live; re-steered).
 
 ## Out of scope
-Real schema, master SPEC.md, onboarding/tabs UI, code signing, installer, auto-update, Mac.
-Next Core plan (after B4 PASS): M1 scaffold + SPEC.md + facts-only schema v0.
+LAN sync and QR pairing (later Core/sync block), schema v0, master SPEC.md, real UI, iOS, signing, store.
+Next Core plan: M1 = master SPEC.md + facts schema v0 (UUIDv7, append-only, overrides LWW) + RPC contract.
 
 ## Open
-- If pywebview fails B3: Tauri swap plan (Buddy writes; no owner ask needed under Crunch unless cost).
+- If Tauri Android fails B4 hard: fallback is a Capacitor wrap of the same Svelte app plus a TS vault (Buddy writes it).
