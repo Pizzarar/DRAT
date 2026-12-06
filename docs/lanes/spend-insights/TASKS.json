@@ -1,0 +1,13 @@
+{
+  "laneId": "spend-insights",
+  "updatedAt": "2026-12-06T03:45:17.525Z",
+  "units": [
+    {
+      "id": "SI-ADAPT",
+      "goal": "Adapter Core facts + @import recurring series -> InsightTxn/RecurringSeries; delete fallback detector",
+      "files": [],
+      "doneCheck": "",
+      "status": "blocked"
+    }
+  ]
+}
