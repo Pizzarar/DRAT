@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, THIS_MONTH, TODAY } from '../fixtures/data';
 import { createMockRpc } from './mock';
-import { refKey } from './resolved';
+import { addMonths, checkOf, refKey } from './resolved';
 import type { RpcClient } from './client';
 import type { Resolved, SourceRef } from './types';
 
@@ -181,7 +181,7 @@ describe('debt plan what-ifs', () => {
     const first = await c.getDebtPlan({ goal: 'least-interest', payFirstDebtId: 'summit' });
     expect(first.debts.find((d) => d.debtId === 'summit')!.order).toBe(1);
     expect(first.promoCliff).toBeTruthy();
-    const pay = first.debts[0].rows[0].payment;
+    const pay = first.debts.find((d) => d.debtId === 'summit')!.rows[0].payment;
     expect(pay.math!.inputs.some((i) => i.from?.[0].kind === 'override')).toBe(true);
   });
 });
@@ -251,5 +251,123 @@ describe('mutations', () => {
     expect(g.projectedDate.value).toBe('2027-07-06'); // ceil(305000/50000) = 7 months
     expect(g.projectedDate.range).toBeUndefined();
     expect(res.totalSaved.value).toBe(840_000 + 95_000);
+  });
+});
+
+describe('isolation + dates', () => {
+  it('ref registry is per instance', async () => {
+    const a = createMockRpc();
+    const b = createMockRpc();
+    const t = (await a.getTransactions(THIS_MONTH)).find((x) => x.categoryId === null && !x.isTransfer)!;
+    await a.setTxnCategory(t.id, 'shopping');
+    const ref = (await a.getTransactions()).find((x) => x.id === t.id)!.category!.from![0];
+    expect(ref.kind).toBe('override');
+    const da = await a.sources.describe({ refs: [ref] });
+    const db = await b.sources.describe({ refs: [ref] });
+    expect(da[refKey(ref)]).not.toMatch(/missing/);
+    expect(db[refKey(ref)]).toBe('override (missing)');
+  });
+
+  it('addMonths clamps end of month', () => {
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-28');
+    expect(addMonths('2028-01-31', 1)).toBe('2028-02-29');
+    expect(addMonths('2026-03-31', -1)).toBe('2026-02-28');
+    expect(addMonths('2026-12-06', 3)).toBe('2027-03-06');
+  });
+
+  it('getAccounts returns copies', async () => {
+    const c = createMockRpc();
+    (await c.getAccounts())[0].name = 'tampered';
+    expect((await c.getAccounts())[0].name).toBe('Everyday Checking');
+  });
+});
+
+describe('math reconciliation', () => {
+  async function responses(c: RpcClient) {
+    const out: unknown[] = [await everything(c)];
+    for (const req of [
+      { goal: 'least-interest', extraPaymentCents: 5_000 },
+      { goal: 'free-cash-soonest', extraPaymentCents: 55_000 },
+      { goal: 'least-interest', payFirstDebtId: 'car' },
+      { goal: 'free-cash-soonest', payFirstDebtId: 'hearth', extraPaymentCents: 12_345 },
+      { goal: 'least-interest', extraPaymentCents: 250_000 },
+    ] as const) {
+      out.push(await c.getDebtPlan(req));
+    }
+    // goals both ways
+    out.push(await c.updateGoal('trip', { targetCents: 900_000, monthlyCents: 15_000, targetDate: '2028-01-31' }));
+    out.push(await c.updateGoal('trip', { targetCents: 100_000, monthlyCents: 90_000, targetDate: '2027-02-01' }));
+    out.push(await c.updateGoal('emergency', { monthlyCents: 0 }));
+    await c.setTxnCategory((await c.getTransactions(THIS_MONTH))[0].id, 'dining');
+    await c.setCategoryRule({ merchant: 'Greenfield Market', categoryId: 'dining' });
+    out.push(await c.getSpending(), await c.getHome());
+    return out;
+  }
+
+  it('every checkable derived value equals its formula over its inputs', async () => {
+    const rs = all(await responses(createMockRpc()));
+    let checked = 0;
+    const unchecked = new Set<string>();
+    for (const r of rs) {
+      if (r.source !== 'derived') continue;
+      const chk = checkOf(r);
+      if (!chk) {
+        unchecked.add(r.math!.formula);
+        continue;
+      }
+      checked++;
+      expect(chk(r.math!.inputs), `${r.label}: ${r.math!.formula}`).toEqual(r.value);
+    }
+    expect(checked).toBeGreaterThan(1000);
+    expect([...unchecked]).toEqual([]); // every derived value has a machine check
+  });
+
+  it('every debt schedule row (payment, interest, balance) is checkable and reconciles', async () => {
+    const c = createMockRpc();
+    const plans = [
+      await c.getDebtPlan({ goal: 'least-interest' }),
+      await c.getDebtPlan({ goal: 'free-cash-soonest' }),
+      await c.getDebtPlan({ goal: 'least-interest', payFirstDebtId: 'summit', extraPaymentCents: 20_000 }),
+      await c.getDebtPlan({ goal: 'free-cash-soonest', payFirstDebtId: 'ridge', extraPaymentCents: 90_000 }),
+    ];
+    let rows = 0;
+    for (const p of plans) {
+      for (const d of p.debts) {
+        for (const row of d.rows) {
+          rows++;
+          for (const x of [row.payment, row.interest, row.balance]) {
+            expect(x.source).toBe('derived');
+            expect(checkOf(x), x.label).toBeTruthy();
+            expect(checkOf(x)!(x.math!.inputs), x.label).toEqual(x.value);
+          }
+        }
+      }
+    }
+    expect(rows).toBeGreaterThan(150);
+  });
+
+  it('rollover, capped-final and minimum-only rows describe what happened', async () => {
+    const c = createMockRpc();
+    const p = await c.getDebtPlan({ goal: 'least-interest' });
+    const rowsOf = (id: string) => p.debts.find((d) => d.debtId === id)!.rows;
+    const labelsOf = (x: Resolved<unknown>) => x.math!.inputs.map((i) => i.label);
+    // minimum-only: no extra budget input
+    const minOnly = rowsOf('car').find((r) => r.payment.math!.formula === 'scheduled minimum payment')!;
+    expect(minOnly.payment.math!.inputs.every((i) => !/extra/i.test(i.label ?? ''))).toBe(true);
+    expect(minOnly.payment.value).toBe(42_500);
+    // capped final payment: previous balance + interest
+    const hearth = rowsOf('hearth');
+    const fin = hearth[hearth.length - 1];
+    expect(fin.payment.math!.formula).toMatch(/final payment/);
+    expect(fin.payment.value).toBe(fin.balance.math!.inputs[0].value as number + (fin.interest.value as number));
+    expect(fin.balance.value).toBe(0);
+    // rollover: some payment > min + original extra only possible via freed minimums; the extra's inputs show the budget math
+    const extras = p.debts.flatMap((d) => d.rows).filter((r) => r.payment.math!.formula === 'minimum payment + extra');
+    expect(extras.length).toBeGreaterThan(0);
+    for (const r of extras) {
+      const ex = r.payment.math!.inputs[1];
+      expect(labelsOf(ex)[0]).toBe('Monthly debt budget');
+      expect(labelsOf(ex)[1]).toMatch(/^Minimums paid/);
+    }
   });
 });

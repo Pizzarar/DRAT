@@ -21,11 +21,13 @@ import {
   median3,
   monthsBetween,
   override,
+  nums,
   r,
   refKey,
-  refRegistry,
+  setActiveRegistry,
   sumOf,
 } from './resolved';
+import type { RefRegistry } from './resolved';
 import type {
   Account,
   Card,
@@ -68,12 +70,13 @@ interface Debt {
 type GoalSeed = ReturnType<typeof seedGoals>[number];
 
 export function createMockRpc(): RpcClient {
+  const registry: RefRegistry = new Map();
+  setActiveRegistry(registry);
   let accounts: Account[] = seedAccounts();
   let cards = seedCards();
   const loan = seedLoan();
   let txns: Transaction[] = seedTxns();
   let goalSeeds: GoalSeed[] = seedGoals();
-  const rules = new Map<string, string>();
   const caps = new Map<string, Resolved<number>>();
   let vault: { passphrase: string } | null = null;
   let importCount = 0;
@@ -132,7 +135,9 @@ export function createMockRpc(): RpcClient {
       const thisMonth = catTotal(THIS_MONTH, cat);
       const priorM = priors.map((m) => catTotal(m, cat));
       const medianV = median3(priorM[0].value, priorM[1].value, priorM[2].value);
-      const median = derived(medianV, `Median ${CATEGORY_LABELS[cat] ?? cat}`, 'median of the 3 prior months', priorM);
+      const median = derived(medianV, `Median ${CATEGORY_LABELS[cat] ?? cat}`, 'median of the 3 prior months', priorM, {
+        check: (ins) => median3(ins[0].value as number, ins[1].value as number, ins[2].value as number),
+      });
       const cap = caps.get(cat);
       const ruleHit = thisMonth.value > 1.25 * medianV && thisMonth.value - medianV >= 2500;
       const capHit = cap !== undefined && thisMonth.value > cap.value;
@@ -149,6 +154,7 @@ export function createMockRpc(): RpcClient {
           `Over usual ${CATEGORY_LABELS[cat] ?? cat}`,
           'this month − median of prior 3 months (flag if > 1.25× median and ≥ $25 over, or over cap)',
           [thisMonth, median, ...priorM, ...(cap ? [cap] : [])],
+          { check: (ins) => (ins[0].value as number) - (ins[1].value as number) },
         ),
       });
     }
@@ -175,10 +181,10 @@ export function createMockRpc(): RpcClient {
     for (const s of series()) {
       const last = s.charges[s.charges.length - 1];
       const prev = s.charges[s.charges.length - 2];
-      const mk = (c: { date: string; amountCents: number }, i: number) =>
+      const mk = (c: { date: string; amountCents: number }) =>
         r(c.amountCents, 'statement', `${s.merchant} charge ${c.date}`, { ref: makeRef('statement', `${s.merchant} ${c.date}`) });
-      const latest = mk(last, 0);
-      const previous = prev ? mk(prev, 1) : undefined;
+      const latest = mk(last);
+      const previous = prev ? mk(prev) : undefined;
       const lastDate = r(last.date, 'statement', `${s.merchant} last charge`, { ref: makeRef('statement', `${s.merchant} ${last.date}`) });
       const periods = s.cadence === 'yearly' ? 1 : s.cadence === 'monthly' ? 12 : 52;
       const step = s.cadence === 'yearly' ? 12 : 1;
@@ -193,21 +199,28 @@ export function createMockRpc(): RpcClient {
           `${s.merchant} price increase %`,
           '(latest − previous) ÷ previous × 100',
           [latest, previous],
+          { check: (ins) => Math.round((((ins[0].value as number) - (ins[1].value as number)) / (ins[1].value as number)) * 1000) / 10 },
         );
       }
-      const dueBy = derived(addDays(next, grace), `${s.merchant} charge due by`, `last charge + 1 ${s.cadence === 'yearly' ? 'year' : 'month'} + ${grace} day grace`, [lastDate]);
+      const dueBy = derived(addDays(next, grace), `${s.merchant} charge due by`, `last charge + 1 ${s.cadence === 'yearly' ? 'year' : 'month'} + ${grace} day grace`, [lastDate], {
+        check: (ins) => addDays(addMonths(ins[0].value as string, step), grace),
+      });
       let overdueSince: Resolved<string> | undefined;
       if (TODAY > dueBy.value) {
         flags.push('missed-charge');
         overdueSince = dueBy;
       }
-      const annualCost = derived(last.amountCents * periods, `${s.merchant} annual cost`, `latest charge × ${periods} per year`, [latest]);
+      const annualCost = derived(last.amountCents * periods, `${s.merchant} annual cost`, `latest charge × ${periods} per year`, [latest], {
+        check: (ins) => (ins[0].value as number) * periods,
+      });
       out.push({ merchant: s.merchant, cadence: s.cadence, flags, latest, previous, priceIncreasePct, lastChargeOn: lastDate, overdueSince, annualCost });
       rec.push({
         merchant: s.merchant,
         cadence: s.cadence,
         latest,
-        nextExpectedOn: derived(next, `${s.merchant} next charge`, `last charge + 1 ${s.cadence === 'yearly' ? 'year' : 'month'}`, [lastDate]),
+        nextExpectedOn: derived(next, `${s.merchant} next charge`, `last charge + 1 ${s.cadence === 'yearly' ? 'year' : 'month'}`, [lastDate], {
+          check: (ins) => addMonths(ins[0].value as string, step),
+        }),
         annualCost,
       });
     }
@@ -271,7 +284,9 @@ export function createMockRpc(): RpcClient {
     const extraInput =
       req.extraPaymentCents !== undefined ? r(req.extraPaymentCents, 'user', 'Extra payment (what-if)') : undefined;
     const extraBudget = extraInput
-      ? derived(extraDefault.value + extraInput.value, 'Extra monthly budget', 'assumed extra + what-if extra', [extraDefault, extraInput])
+      ? derived(extraDefault.value + extraInput.value, 'Extra monthly budget', 'assumed extra + what-if extra', [extraDefault, extraInput], {
+          check: (ins) => nums(ins).reduce((a, x) => a + x, 0),
+        })
       : extraDefault;
     const first = req.payFirstDebtId ? ds.find((d) => d.id === req.payFirstDebtId) : undefined;
     const firstOverride = first ? override(first.id, `Pay ${first.name} first`, `payfirst-${first.id}`) : undefined;
@@ -284,51 +299,94 @@ export function createMockRpc(): RpcClient {
     if (first) order.splice(0, 0, ...order.splice(order.indexOf(first), 1));
     const bal = new Map(ds.map((d) => [d.id, d.balance] as [string, Resolved<number>]));
     const rows = new Map<string, ScheduleRow[]>(ds.map((d) => [d.id, []]));
-    const budget = ds.reduce((a, d) => a + d.min.value, 0) + extraBudget.value;
+    const budget = derived(
+      ds.reduce((a, d) => a + d.min.value, 0) + extraBudget.value,
+      'Monthly debt budget',
+      'all minimum payments + extra monthly budget',
+      [...ds.map((d) => d.min), extraBudget],
+      { check: (ins) => nums(ins).reduce((a, x) => a + x, 0) },
+    );
     const cliffApplied = new Set<string>();
     const balAtEnd = new Map<string, Resolved<number>>();
+    const interestOf = (prev: Resolved<number>, apr: Resolved<number>) => Math.round((prev.value * apr.value) / 120_000);
     for (let k = 0; k < 360 && [...bal.values()].some((b) => b.value > 0); k++) {
       const date = addMonths(TODAY, k);
-      const pay = new Map<string, number>();
+      const active = ds.filter((d) => bal.get(d.id)!.value > 0);
       const intr = new Map<string, Resolved<number>>();
       const afterInt = new Map<string, number>();
-      for (const d of ds) {
+      const minPart = new Map<string, Resolved<number>>();
+      for (const d of active) {
         const prev = bal.get(d.id)!;
-        if (prev.value <= 0) continue;
         let interest: Resolved<number>;
-        const regular = Math.round((prev.value * d.apr.value) / 120_000);
+        const regular = interestOf(prev, d.apr);
         if (d.promo && date <= d.promo.endsOn.value) {
-          interest = derived(0, `${d.name} interest`, 'deferred-interest promo: no interest charged until promo ends', [d.promo.endsOn]);
+          interest = derived(0, `${d.name} interest`, 'deferred-interest promo: no interest charged until promo ends', [d.promo.endsOn], { check: () => 0 });
         } else if (d.promo && !cliffApplied.has(d.id)) {
           cliffApplied.add(d.id);
-          interest = derived(regular + d.promo.accrued.value, `${d.name} interest`, 'balance × APR ÷ 12 + deferred interest accrued (promo ended with balance owed)', [prev, d.apr, d.promo.accrued]);
+          interest = derived(regular + d.promo.accrued.value, `${d.name} interest`, 'balance × APR ÷ 12 + deferred interest accrued (promo ended with balance owed)', [prev, d.apr, d.promo.accrued], {
+            check: (ins) => Math.round(((ins[0].value as number) * (ins[1].value as number)) / 120_000) + (ins[2].value as number),
+          });
         } else {
-          interest = derived(regular, `${d.name} interest`, 'balance × APR ÷ 12', [prev, d.apr]);
+          interest = derived(regular, `${d.name} interest`, 'balance × APR ÷ 12', [prev, d.apr], {
+            check: (ins) => Math.round(((ins[0].value as number) * (ins[1].value as number)) / 120_000),
+          });
         }
         intr.set(d.id, interest);
-        afterInt.set(d.id, prev.value + interest.value);
-        pay.set(d.id, Math.min(afterInt.get(d.id)!, d.min.value));
+        const owed = prev.value + interest.value;
+        afterInt.set(d.id, owed);
+        // Minimum part: the scheduled minimum, or what is left owed if that is smaller.
+        minPart.set(
+          d.id,
+          d.min.value <= owed
+            ? d.min
+            : derived(owed, `${d.name} final payment`, 'previous balance + interest (less than the minimum)', [prev, interest], {
+                check: (ins) => nums(ins).reduce((a, x) => a + x, 0),
+              }),
+        );
       }
-      let left = budget - [...pay.values()].reduce((a, x) => a + x, 0);
+      const minsPaid = sumOf(`Minimums paid ${date}`, active.map((d) => minPart.get(d.id)!), 'sum of the minimum parts of this month\'s payments');
+      const payR = new Map<string, Resolved<number>>();
+      const extras: Resolved<number>[] = [];
+      let left = budget.value - minsPaid.value;
       for (const d of order) {
-        if (!afterInt.has(d.id) || left <= 0) continue;
-        const room = afterInt.get(d.id)! - pay.get(d.id)!;
+        if (!afterInt.has(d.id)) continue;
+        const mp = minPart.get(d.id)!;
+        const room = afterInt.get(d.id)! - mp.value;
         const add = Math.min(room, left);
-        pay.set(d.id, pay.get(d.id)! + add);
+        const overrideIn = firstOverride && d.id === first!.id ? [firstOverride] : [];
+        if (add <= 0) {
+          payR.set(
+            d.id,
+            mp === d.min
+              ? derived(mp.value, `${d.name} payment ${date}`, 'scheduled minimum payment', [d.min, ...overrideIn], { check: (ins) => nums(ins)[0] })
+              : mp,
+          );
+          continue;
+        }
+        if (add === room) {
+          // Extra clears the debt: the payment is exactly what is owed.
+          const pay = derived(afterInt.get(d.id)!, `${d.name} payment ${date}`, 'previous balance + interest (final payment clears the debt)', [bal.get(d.id)!, intr.get(d.id)!], {
+            check: (ins) => nums(ins).reduce((a, x) => a + x, 0),
+          });
+          payR.set(d.id, pay);
+          extras.push(derived(add, `${d.name} extra ${date}`, 'payment − minimum part', [pay, mp], { check: (ins) => nums(ins)[0] - nums(ins)[1] }));
+        } else {
+          // Extra is everything still unspent: budget − minimums paid − extra already given to higher-priority debts.
+          const ex = derived(add, `${d.name} extra ${date}`, 'monthly budget − minimums paid − extra applied to higher-priority debts', [budget, minsPaid, ...extras, ...overrideIn], {
+            check: (ins) => { const v = nums(ins); return v[0] - v[1] - v.slice(2).reduce((a, x) => a + x, 0); },
+          });
+          extras.push(ex);
+          payR.set(d.id, derived(mp.value + add, `${d.name} payment ${date}`, 'minimum payment + extra', [mp, ex, ...overrideIn], { check: (ins) => nums(ins).reduce((a, x) => a + x, 0) }));
+        }
         left -= add;
       }
-      for (const d of ds) {
-        if (!afterInt.has(d.id)) continue;
+      for (const d of active) {
         const prev = bal.get(d.id)!;
         const interest = intr.get(d.id)!;
-        const paymentV = pay.get(d.id)!;
-        const payment = derived(
-          paymentV,
-          `${d.name} payment ${date}`,
-          'minimum + share of (monthly budget − all minimums), capped at balance owed',
-          [d.min, extraBudget, ...(firstOverride ? [firstOverride] : [])],
-        );
-        const balance = derived(afterInt.get(d.id)! - paymentV, `${d.name} balance after ${date}`, 'previous balance + interest − payment', [prev, interest, payment]);
+        const payment = payR.get(d.id)!;
+        const balance = derived(afterInt.get(d.id)! - payment.value, `${d.name} balance after ${date}`, 'previous balance + interest − payment', [prev, interest, payment], {
+          check: (ins) => nums(ins)[0] + nums(ins)[1] - nums(ins)[2],
+        });
         rows.get(d.id)!.push({ month: date, payment, interest, balance });
         bal.set(d.id, balance);
         if (d.promo && date <= d.promo.endsOn.value) balAtEnd.set(d.id, balance);
@@ -337,14 +395,18 @@ export function createMockRpc(): RpcClient {
     const start = todayRef();
     const schedules: DebtSchedule[] = ds.map((d) => {
       const rs = rows.get(d.id)!;
-      const n = derived(rs.length, `${d.name} payments to payoff`, 'count of monthly payments until balance reaches 0', [rs[rs.length - 1].balance]);
+      const n = derived(rs.length, `${d.name} payments to payoff`, 'count of monthly payments until balance reaches 0', [rs[rs.length - 1].balance], {
+        check: () => rs.length,
+      });
       return {
         debtId: d.id,
         name: d.name,
         order: order.indexOf(d) + 1,
         rows: rs,
         totalInterest: sumOf(`${d.name} total interest`, rs.map((x) => x.interest), 'sum of monthly interest'),
-        payoffDate: derived(rs[rs.length - 1].month, `${d.name} payoff date`, 'first payment date + (payments − 1) months', [start, n]),
+        payoffDate: derived(rs[rs.length - 1].month, `${d.name} payoff date`, 'first payment date + (payments − 1) months', [start, n], {
+          check: (ins) => addMonths(ins[0].value as string, (ins[1].value as number) - 1),
+        }),
       };
     });
     const last = [...schedules].sort((a, b) => (a.payoffDate.value < b.payoffDate.value ? 1 : -1))[0];
@@ -355,7 +417,9 @@ export function createMockRpc(): RpcClient {
       promoCliff = {
         debtId: promoDebt.id,
         endsOn: promoDebt.promo.endsOn,
-        balanceAtEnd: derived(b.value, `${promoDebt.name} balance at promo end`, 'balance after the last payment on or before promo end date', [b, promoDebt.promo.endsOn]),
+        balanceAtEnd: derived(b.value, `${promoDebt.name} balance at promo end`, 'balance after the last payment on or before promo end date', [b, promoDebt.promo.endsOn], {
+          check: (ins) => ins[0].value,
+        }),
         deferredInterest: promoDebt.promo.accrued,
         hit: b.value > 0,
       };
@@ -365,7 +429,9 @@ export function createMockRpc(): RpcClient {
       extraBudget,
       debts: schedules,
       totalInterest: sumOf('Total interest', schedules.map((s) => s.totalInterest), 'sum of interest across debts'),
-      payoffDate: derived(last.payoffDate.value, 'Debt-free date', 'latest payoff date across debts', schedules.map((s) => s.payoffDate)),
+      payoffDate: derived(last.payoffDate.value, 'Debt-free date', 'latest payoff date across debts', schedules.map((s) => s.payoffDate), {
+        check: (ins) => ins.map((i) => i.value as string).sort().pop(),
+      }),
       promoCliff,
       payFirstDebtId: first?.id,
     };
@@ -379,15 +445,25 @@ export function createMockRpc(): RpcClient {
         `${g.name} months left`,
         'months from today to target date (min 1)',
         [todayRef(), g.targetDate],
+        { check: (ins) => Math.max(1, monthsBetween(ins[0].value as string, ins[1].value as string)) },
       );
       const remaining = Math.max(0, g.target.value - g.saved.value);
-      const monthlyNeeded = derived(Math.ceil(remaining / monthsLeft.value), `${g.name} needed per month`, '(target − saved) ÷ months left, rounded up', [g.target, g.saved, monthsLeft]);
+      const monthlyNeeded = derived(Math.ceil(remaining / monthsLeft.value), `${g.name} needed per month`, '(target − saved) ÷ months left, rounded up', [g.target, g.saved, monthsLeft], {
+        check: (ins) => { const v = nums(ins); return Math.ceil(Math.max(0, v[0] - v[1]) / v[2]); },
+      });
       const monthsTo = (c: number) => (remaining === 0 ? 0 : c <= 0 ? 600 : Math.ceil(remaining / c));
       const c = g.monthlyContribution;
       const range = c.range
         ? { lo: addMonths(TODAY, monthsTo(c.range.hi)), hi: addMonths(TODAY, monthsTo(c.range.lo)) }
         : undefined;
-      const projectedDate = derived(addMonths(TODAY, monthsTo(c.value)), `${g.name} projected finish`, 'today + ceil((target − saved) ÷ monthly contribution) months', [g.target, g.saved, c], range);
+      const projectedDate = derived(addMonths(TODAY, monthsTo(c.value)), `${g.name} projected finish`, 'today + ceil((target − saved) ÷ monthly contribution) months', [g.target, g.saved, c, todayRef()], {
+        range,
+        check: (ins) => {
+          const [t, sv, cv] = nums(ins.slice(0, 3));
+          const rem = Math.max(0, t - sv);
+          return addMonths(ins[3].value as string, rem === 0 ? 0 : cv <= 0 ? 600 : Math.ceil(rem / cv));
+        },
+      });
       return { ...g, monthlyNeeded, projectedDate };
     });
     return { goals, totalSaved: sumOf('Total saved', goals.map((g) => g.saved), 'sum of goal balances') };
@@ -430,11 +506,11 @@ export function createMockRpc(): RpcClient {
         return a ? `${a.name} ••${ref.id === 'chk' ? '4417' : '9082'} ${ref.kind === 'balance' ? 'balance, Nov 2026 statement' : 'account'}` : `${ref.kind} (missing)`;
       }
       default:
-        return refRegistry.get(refKey(ref)) ?? `${ref.kind} (missing)`;
+        return registry.get(refKey(ref)) ?? `${ref.kind} (missing)`;
     }
   }
 
-  const rpc: RpcClient = {
+  const raw: RpcClient = {
     sources: {
       async describe({ refs }) {
         const out: Record<string, string> = {};
@@ -479,7 +555,7 @@ export function createMockRpc(): RpcClient {
       return goalsSummary();
     },
     async getAccounts() {
-      return accounts;
+      return accounts.map((a) => ({ ...a }));
     },
     async getCards() {
       return cards.map((c) => ({ ...c, usage: cardOverrides.get(c.id) as Card['usage'] }));
@@ -504,7 +580,6 @@ export function createMockRpc(): RpcClient {
       txns = txns.map((x) => (x.id === txnId ? { ...x, categoryId } : x));
     },
     async setCategoryRule({ merchant, categoryId }) {
-      rules.set(merchant, categoryId);
       for (const t of txns) {
         if (t.merchant === merchant && !t.isTransfer) {
           overrideLog.set(t.id, override(categoryId, `Rule: ${merchant} → ${categoryId}`, `rule-${merchant}`));
@@ -529,6 +604,13 @@ export function createMockRpc(): RpcClient {
       return goalsSummary();
     },
   };
-  void caps;
-  return rpc;
+  // Activate this instance's ref registry around every call (no state shared across instances).
+  const wrap = <F extends (...a: never[]) => unknown>(f: F): F =>
+    ((...a: never[]) => {
+      setActiveRegistry(registry);
+      return f(...a);
+    }) as F;
+  const { sources, ...rest } = raw;
+  const wrapped = Object.fromEntries(Object.entries(rest).map(([k, f]) => [k, wrap(f as (...a: never[]) => unknown)]));
+  return { ...(wrapped as Omit<RpcClient, 'sources'>), sources: { describe: wrap(sources.describe) } };
 }
