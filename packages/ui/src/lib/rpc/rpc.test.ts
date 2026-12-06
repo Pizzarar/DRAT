@@ -3,7 +3,7 @@ import { MONTHS, THIS_MONTH, TODAY } from '../fixtures/data';
 import { createMockRpc } from './mock';
 import { addMonths, checkOf, refKey } from './resolved';
 import type { RpcClient } from './client';
-import type { Resolved, SourceRef } from './types';
+import type { Resolved, SourceRef } from '@clearpath/contract';
 
 /** Walk every Resolved reachable from a response (incl. math.inputs). */
 function walk(x: unknown, visit: (r: Resolved<unknown>) => void, seen = new Set<object>()) {

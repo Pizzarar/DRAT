@@ -17,17 +17,15 @@ import {
   addMonths,
   daysBetween,
   derived,
-  makeRef,
+  createLeaves,
   median3,
   monthsBetween,
-  override,
   nums,
-  r,
   refKey,
-  setActiveRegistry,
   sumOf,
 } from './resolved';
 import type { RefRegistry } from './resolved';
+import type { Resolved, SourceRef } from '@clearpath/contract';
 import type {
   Account,
   Card,
@@ -45,10 +43,8 @@ import type {
   QueueCard,
   RecurringCharge,
   RecurringSeries,
-  Resolved,
   SavingsGoal,
   ScheduleRow,
-  SourceRef,
   SpendingSummary,
   SubscriptionReview,
   Transaction,
@@ -56,7 +52,6 @@ import type {
 
 const DEFAULT_EXTRA = 30_000;
 const DUE: Record<string, IsoDate> = { summit: '2026-12-18', hearth: '2026-12-24', ridge: '2026-12-20', car: '2026-12-28' };
-const todayRef = () => r(TODAY, 'user', 'Today (fixed demo date)');
 
 interface Debt {
   id: string;
@@ -71,12 +66,13 @@ type GoalSeed = ReturnType<typeof seedGoals>[number];
 
 export function createMockRpc(): RpcClient {
   const registry: RefRegistry = new Map();
-  setActiveRegistry(registry);
-  let accounts: Account[] = seedAccounts();
-  let cards = seedCards();
-  const loan = seedLoan();
+  const { r, makeRef, override } = createLeaves(registry);
+  const todayRef = () => r(TODAY, 'user', 'Today (fixed demo date)');
+  let accounts: Account[] = seedAccounts(r);
+  let cards = seedCards(r);
+  const loan = seedLoan(r);
   let txns: Transaction[] = seedTxns();
-  let goalSeeds: GoalSeed[] = seedGoals();
+  let goalSeeds: GoalSeed[] = seedGoals(r);
   const caps = new Map<string, Resolved<number>>();
   let vault: { passphrase: string } | null = null;
   let importCount = 0;
@@ -148,7 +144,7 @@ export function createMockRpc(): RpcClient {
         thisMonth,
         median,
         priorMonths: priorM,
-        cap,
+        ...(cap ? { cap } : {}),
         overBy: derived(
           thisMonth.value - medianV,
           `Over usual ${CATEGORY_LABELS[cat] ?? cat}`,
@@ -213,7 +209,17 @@ export function createMockRpc(): RpcClient {
       const annualCost = derived(last.amountCents * periods, `${s.merchant} annual cost`, `latest charge × ${periods} per year`, [latest], {
         check: (ins) => (ins[0].value as number) * periods,
       });
-      out.push({ merchant: s.merchant, cadence: s.cadence, flags, latest, previous, priceIncreasePct, lastChargeOn: lastDate, overdueSince, annualCost });
+      out.push({
+        merchant: s.merchant,
+        cadence: s.cadence,
+        flags,
+        latest,
+        ...(previous ? { previous } : {}),
+        ...(priceIncreasePct ? { priceIncreasePct } : {}),
+        lastChargeOn: lastDate,
+        ...(overdueSince ? { overdueSince } : {}),
+        annualCost,
+      });
       rec.push({
         merchant: s.merchant,
         cadence: s.cadence,
@@ -272,7 +278,7 @@ export function createMockRpc(): RpcClient {
         balance: c.balance,
         apr: c.apr,
         min: c.minPayment,
-        promo: c.promo && { endsOn: c.promo.endsOn, accrued: c.promo.deferredInterestAccrued },
+        ...(c.promo ? { promo: { endsOn: c.promo.endsOn, accrued: c.promo.deferredInterestAccrued } } : {}),
       }));
     out.push({ id: loan.id, name: loan.name, balance: loan.balance, apr: loan.apr, min: loan.minPayment });
     return out;
@@ -395,8 +401,8 @@ export function createMockRpc(): RpcClient {
     const start = todayRef();
     const schedules: DebtSchedule[] = ds.map((d) => {
       const rs = rows.get(d.id)!;
-      const n = derived(rs.length, `${d.name} payments to payoff`, 'count of monthly payments until balance reaches 0', [rs[rs.length - 1].balance], {
-        check: () => rs.length,
+      const n = derived(rs.length, `${d.name} payments to payoff`, 'count of monthly payments until balance reaches 0 (one balance per payment)', rs.map((x) => x.balance), {
+        check: (ins) => ins.length,
       });
       return {
         debtId: d.id,
@@ -432,8 +438,8 @@ export function createMockRpc(): RpcClient {
       payoffDate: derived(last.payoffDate.value, 'Debt-free date', 'latest payoff date across debts', schedules.map((s) => s.payoffDate), {
         check: (ins) => ins.map((i) => i.value as string).sort().pop(),
       }),
-      promoCliff,
-      payFirstDebtId: first?.id,
+      ...(promoCliff ? { promoCliff } : {}),
+      ...(first ? { payFirstDebtId: first.id } : {}),
     };
   }
 
@@ -457,7 +463,7 @@ export function createMockRpc(): RpcClient {
         ? { lo: addMonths(TODAY, monthsTo(c.range.hi)), hi: addMonths(TODAY, monthsTo(c.range.lo)) }
         : undefined;
       const projectedDate = derived(addMonths(TODAY, monthsTo(c.value)), `${g.name} projected finish`, 'today + ceil((target − saved) ÷ monthly contribution) months', [g.target, g.saved, c, todayRef()], {
-        range,
+        ...(range ? { range } : {}),
         check: (ins) => {
           const [t, sv, cv] = nums(ins.slice(0, 3));
           const rem = Math.max(0, t - sv);
@@ -558,10 +564,16 @@ export function createMockRpc(): RpcClient {
       return accounts.map((a) => ({ ...a }));
     },
     async getCards() {
-      return cards.map((c) => ({ ...c, usage: cardOverrides.get(c.id) as Card['usage'] }));
+      return cards.map((c) => {
+        const usage = cardOverrides.get(c.id) as Card['usage'];
+        return usage ? { ...c, usage } : { ...c };
+      });
     },
     async getTransactions(month) {
-      return txns.filter((t) => !month || inMonth(t, month)).map((t) => ({ ...t, category: overrideLog.get(t.id) }));
+      return txns.filter((t) => !month || inMonth(t, month)).map((t) => {
+          const category = overrideLog.get(t.id);
+          return category ? { ...t, category } : { ...t };
+        });
     },
     async resolveQueueCard(cardId, action) {
       const q = queue.find((x) => x.id === cardId);
@@ -604,13 +616,5 @@ export function createMockRpc(): RpcClient {
       return goalsSummary();
     },
   };
-  // Activate this instance's ref registry around every call (no state shared across instances).
-  const wrap = <F extends (...a: never[]) => unknown>(f: F): F =>
-    ((...a: never[]) => {
-      setActiveRegistry(registry);
-      return f(...a);
-    }) as F;
-  const { sources, ...rest } = raw;
-  const wrapped = Object.fromEntries(Object.entries(rest).map(([k, f]) => [k, wrap(f as (...a: never[]) => unknown)]));
-  return { ...(wrapped as Omit<RpcClient, 'sources'>), sources: { describe: wrap(sources.describe) } };
+  return raw;
 }
