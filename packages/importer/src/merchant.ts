@@ -9,18 +9,38 @@ const US_STATES =
 const TWO_WORD_CITY_PREFIXES =
   'NEW|SAN|SANTA|LOS|LAS|FORT|FT|ST|SAINT|MOUNT|MT|PORT|WEST|EAST|NORTH|SOUTH|GRAND|SALT|PALM|LONG|LAKE|CAPE|EL|LA';
 
-// Leading payment-processor and card-rail prefixes
+// Leading payment-processor / platform prefixes where the merchant is what follows
 const PROCESSOR_PREFIXES: readonly RegExp[] = [
-  /^(?:SQ|TST|PAYPAL|PP|VENMO|SP|STRIPE|CKE|IN|WPY|IC|DD|UE|GH)\s*\*\s*/i,
-  /^(?:POS\s+DEBIT|POS\s+PURCHASE|DEBIT\s+CARD\s+PURCHASE|DEBIT\s+PURCHASE|CHECKCARD|CHECK\s+CARD|PURCHASE|POS|DEBIT|ACH\s+DEBIT|ACH\s+CREDIT|RECURRING\s+CARD\s+PURCHASE)\s+/i,
+  /^(?:SQ|TST|PAYPAL|PP|SP|STRIPE|GOOGLE)\s*\*\s*/i,
+  /^(?:POS\s+DEBIT|POS\s+PURCHASE|DEBIT\s+CARD\s+PURCHASE|DEBIT\s+PURCHASE|CHECKCARD|CHECK\s+CARD|PURCHASE|POS|DEBIT|ACH\s+DEBIT|ACH\s+CREDIT|ACH\s+DEPOSIT|RECURRING\s+CARD\s+PURCHASE)\s+/i,
+  /^ACH\s+(?!TRANSFER\b)/i,
 ];
 
 // Leading PIN / terminal / reference code right after a rail prefix (e.g. "1293 SUNDIAL PIZZA")
 const LEADING_REF_NUMBER = /^(?:#?\d{3,}|[A-Z]?\d{4,})\s+/i;
 
-// Store number + trailing CITY ST (e.g. "#4471 SEATTLE WA", "0042 PORTLAND OR")
+// Special-case Uber Eats with asterisk separator ("UBER *EATS ...") before generic *ref stripping
+const UBER_EATS_STAR = /^UBER\s*\*\s*EATS\b/i;
+
+// Trailing *<ref> descriptors (e.g. "AMZN Mktp US*2K3L", "UBER *TRIP HELP.UBER.COM", "DOORDASH*CHIPOTLE")
+const ASTERISK_REF_TAIL = /\s*\*.*$/;
+
+// Phone numbers: 10-digit (with separators) or 7-digit (xxx-xxxx)
+const PHONE_NUMBER_10 =
+  /(?:\s+|^)(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}\b/g;
+const PHONE_NUMBER_7 = /(?:\s+|^)\d{3}[-.]\d{4}\b/g;
+
+// Trailing subdomain/URL noise (e.g. "HELP.UBER.COM", "AMZN.COM/BILL") when preceded by merchant text
+const TRAILING_URL_TOKEN =
+  /\s+(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\.(?:com|net|org|io|co|us)(?:\/\S*)?\s*$/i;
+
+// TLD + optional path on a domain-named merchant (e.g. "NETFLIX.COM", "APPLE.COM/BILL")
+const DOMAIN_TLD_AND_PATH =
+  /\.(?:com|net|org|io|co)(?:\/\S*)?(?=\s|$)/gi;
+
+// Store keyword + number + CITY ST (e.g. "STORE 12345 SEATTLE WA", "#4471 SEATTLE WA", "0042 PORTLAND OR")
 const STORE_AND_CITY_STATE_TAIL = new RegExp(
-  `\\s+(?:#\\d+|\\d{3,})\\s+[A-Z][A-Z.'-]*(?:\\s+[A-Z][A-Z.'-]*)?\\s+(?:${US_STATES})\\s*$`,
+  `\\s+(?:(?:STORE|STR|LOC|UNIT|NO\\.?)\\s*)?(?:#\\d+|\\d{3,})\\s+[A-Z][A-Z.'-]*(?:\\s+[A-Z][A-Z.'-]*)?\\s+(?:${US_STATES})\\s*$`,
   'i',
 );
 
@@ -42,20 +62,48 @@ const ONE_WORD_CITY_STATE_TAIL = new RegExp(
   'i',
 );
 
-// Trailing store numbers, account tails, and long digit runs
-const TRAILING_STORE_OR_DIGITS = /(?:,\s*|\s+)(?:#\d+|\d{3,})\s*$/;
+// Trailing store numbers, labeled store codes ("STORE 12345", "F12345"), and long digit runs
+const TRAILING_STORE_OR_DIGITS =
+  /(?:,\s*|\s+)(?:(?:STORE|STR|LOC|UNIT|NO\.?)\s*#?\d+|#\d+|[A-Z]-?\d{3,}|\d{3,})\s*$/i;
 
-// Inline store numbers like "#4471" or long digit runs (5+ digits)
-const INLINE_STORE_NUMBER = /\s+#\d+\b/g;
+// Inline store numbers like "#4471" (including attached "BP#8372648") or long digit runs (5+ digits)
+const INLINE_STORE_NUMBER = /\s*#\d+\b/g;
 const INLINE_LONG_DIGITS = /\s+\d{5,}\b/g;
 
 // Trailing corporate entity suffixes (optional leading comma)
 const CORPORATE_SUFFIX_TAIL =
-  /(?:,\s*|\s+)(?:INC\.?|LLC\.?|L\.L\.C\.?|CORP\.?|CORPORATION|LTD\.?|LIMITED|LP|LLP|PLC|GROUP)\.?$/i;
+  /(?:,\s*|\s+)(?:INC\.?|LLC\.?|L\.L\.C\.?|CORP\.?|CORPORATION|LTD\.?|LIMITED|LP|LLP|PLC)\.?$/i;
 
-// Trailing billing / autopay / frequency noise
+// Trailing billing / autopay / online-portal noise
 const BILLING_TAIL =
-  /\s+(?:AUTOPAY|AUTO-PAY|AUTO\s+PAY|ANNUAL|MONTHLY|RECURRING|BILL\s*PAY|BILLPAY|WEB\s+PMT|ONLINE\s+PMT|EPAY)$/i;
+  /\s+(?:AUTOPAY|AUTO-PAY|AUTO\s+PAY|MONTHLY|RECURRING|BILL\s*PAY|BILLPAY|WEB\s+PMT|ONLINE\s+PMT|WEB\s+ONLINE|EPAY)$/i;
+
+// Detached possessive "S" left when banks strip apostrophes ("TRADER JOE S" -> "TRADER JOES")
+const DETACHED_POSSESSIVE_S = /\b([A-Z]{2,})\s+S(?=\s|$)/gi;
+
+// Well-known real-world merchant descriptor aliases -> canonical lowercase key
+const MERCHANT_ALIASES: ReadonlyMap<string, string> = new Map([
+  ['amzn', 'amazon'],
+  ['amzn mktp', 'amazon'],
+  ['amzn mktp us', 'amazon'],
+  ['amzn digital', 'amazon'],
+  ['amazon mktpl', 'amazon'],
+  ['amazon mktp', 'amazon'],
+  ['amazon mktp us', 'amazon'],
+  ['amazon marketplace', 'amazon'],
+  ['amazon retail', 'amazon'],
+  ['wholefds', 'whole foods'],
+  ['wholefds mkt', 'whole foods'],
+  ['whole foods mkt', 'whole foods'],
+  ['whole foods market', 'whole foods'],
+  ['costco whse', 'costco'],
+  ['costco wholesale', 'costco'],
+  ['wm supercenter', 'walmart'],
+  ['wal-mart', 'walmart'],
+  ['wal mart', 'walmart'],
+  ['comcast cable comm', 'comcast'],
+  ['comcast cable', 'comcast'],
+]);
 
 const MINOR_TITLE_WORDS = new Set([
   'a',
@@ -93,7 +141,7 @@ function toDisplayName(cleaned: string): string {
       if (idx > 0 && MINOR_TITLE_WORDS.has(lower)) {
         return lower;
       }
-      // Preserve punctuation boundaries such as hyphens ("Non-Network")
+      // Preserve punctuation boundaries such as hyphens ("Non-Network", "T-Mobile")
       return token
         .split('-')
         .map((part) => capitalizeSegment(part))
@@ -112,8 +160,11 @@ function stripIfNonEmpty(current: string, pattern: RegExp): string {
  * into a canonical lowercase `merchantKey` and Title-Case display `merchant`.
  *
  * Pure and platform-free: strips processor prefixes (`SQ *`, `TST*`, `PAYPAL *`,
- * `POS DEBIT`), store numbers, long digit runs, trailing `CITY ST`, quotes,
- * corporate suffixes (`INC`, `LLC`, `GROUP`), and billing tails (`AUTOPAY`, `ANNUAL`).
+ * `GOOGLE *`, `POS DEBIT`), `*<ref>` descriptor tails, phone numbers, URLs/domains,
+ * store numbers, trailing `CITY ST`, apostrophes/quotes (joining detached `" S"`),
+ * corporate suffixes (`INC`, `LLC`, `CORP`), and billing tails (`AUTOPAY`, `WEB ONLINE`),
+ * then resolves common real-world descriptor aliases (`AMZN Mktp US` -> `amazon`,
+ * `WHOLEFDS MKT` -> `whole foods`, `COSTCO WHSE` -> `costco`).
  */
 export function normalizeMerchant(
   payee: string,
@@ -125,7 +176,7 @@ export function normalizeMerchant(
     return { merchantKey: '', merchant: '' };
   }
 
-  // 1. Strip processor / rail prefixes iteratively (e.g. "POS DEBIT 1293 ...")
+  // 1. Strip processor / rail prefixes iteratively (e.g. "POS DEBIT 1293 ...", "SQ *...")
   let prev = '';
   while (s !== prev) {
     prev = s;
@@ -133,7 +184,6 @@ export function normalizeMerchant(
       const stripped = s.replace(re, '').trim();
       if (stripped.length > 0 && stripped !== s) {
         s = stripped;
-        // Drop an immediately following PIN / reference number (e.g. "POS DEBIT 1293 ...")
         const afterRef = s.replace(LEADING_REF_NUMBER, '').trim();
         if (afterRef.length > 0) {
           s = afterRef;
@@ -142,7 +192,20 @@ export function normalizeMerchant(
     }
   }
 
-  // 2. Strip trailing CITY ST (preferring explicit delimiters: store# or comma first)
+  // 2. Preserve "UBER *EATS" before generic *<ref> suffix stripping
+  if (UBER_EATS_STAR.test(s)) {
+    s = s.replace(UBER_EATS_STAR, 'UBER EATS');
+  }
+
+  // 3. Strip trailing *<ref> descriptors (e.g. "AMZN Mktp US*2K3L", "UBER *TRIP ...", "DOORDASH*CHIPOTLE")
+  s = stripIfNonEmpty(s, ASTERISK_REF_TAIL);
+
+  // 4. Strip phone numbers and trailing URLs/domains
+  s = stripIfNonEmpty(s, PHONE_NUMBER_10);
+  s = stripIfNonEmpty(s, PHONE_NUMBER_7);
+  s = stripIfNonEmpty(s, TRAILING_URL_TOKEN);
+
+  // 5. Strip trailing CITY ST (preferring explicit delimiters: store# or comma first)
   if (STORE_AND_CITY_STATE_TAIL.test(s)) {
     s = stripIfNonEmpty(s, STORE_AND_CITY_STATE_TAIL);
   } else if (COMMA_CITY_STATE_TAIL.test(s)) {
@@ -153,7 +216,10 @@ export function normalizeMerchant(
     s = stripIfNonEmpty(s, ONE_WORD_CITY_STATE_TAIL);
   }
 
-  // 3. Iteratively strip trailing digit runs, store numbers, billing tails, and corporate suffixes
+  // 6. Strip domain TLDs/paths on domain-named merchants (e.g. "NETFLIX.COM", "APPLE.COM/BILL")
+  s = stripIfNonEmpty(s, DOMAIN_TLD_AND_PATH);
+
+  // 7. Iteratively strip trailing store numbers, billing tails, and corporate suffixes
   prev = '';
   while (s !== prev) {
     prev = s;
@@ -162,14 +228,22 @@ export function normalizeMerchant(
     s = stripIfNonEmpty(s, CORPORATE_SUFFIX_TAIL);
   }
 
-  // 4. Strip any remaining inline store numbers (#1234) or long digit runs
+  // 8. Strip remaining inline store numbers (#1234, BP#8372648) or long digit runs
   s = stripIfNonEmpty(s, INLINE_STORE_NUMBER);
   s = stripIfNonEmpty(s, INLINE_LONG_DIGITS);
 
-  // Clean trailing punctuation artifacts (e.g. dangling comma or dash) while keeping internal "," / "&"
+  // 9. Join detached possessive "S" (e.g. "TRADER JOE S" -> "TRADER JOES")
+  s = s.replace(DETACHED_POSSESSIVE_S, '$1S');
+
+  // Clean trailing punctuation artifacts while keeping internal "," / "&"
   s = collapseSpaces(s).replace(/[\s,;-]+$/, '').trim();
 
-  const merchantKey = s.toLowerCase();
-  const merchant = toDisplayName(s);
+  let merchantKey = s.toLowerCase();
+  const aliased = MERCHANT_ALIASES.get(merchantKey);
+  if (aliased !== undefined) {
+    merchantKey = aliased;
+  }
+
+  const merchant = toDisplayName(merchantKey);
   return { merchantKey, merchant };
 }

@@ -96,6 +96,9 @@ export function categoryOf(
     for (let i = learnedRules.length - 1; i >= 0; i -= 1) {
       const rule = learnedRules[i]!;
       if (rule.merchantKey === merchantKey) {
+        // Learned-rule Resolved shape: derived with formula `always <merchantKey>`
+        // and `from: [{ kind: 'override', id: ruleId }, { kind: 'txn', id: txnId }]`
+        // (omitting the txn ref when txn.id is absent).
         const from: SourceRef[] = [{ kind: 'override', id: rule.id }];
         if (txn.id !== undefined) {
           from.push({ kind: 'txn', id: txn.id });
