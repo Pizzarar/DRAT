@@ -9,8 +9,8 @@
  *   onward. Days with a negative (credit) balance accrue 0. Source: derived.
  * - Without txns: opening × APR/365 × days (constant balance within the cycle).
  *   For an observed (historical) cycle this is a guess about the past → source
- *   "assumed". For a projected cycle it is the projection's own premise →
- *   source "derived".
+ *   "assumed" (except at 0% APR, where the result is 0 regardless). For a
+ *   projected cycle it is the projection's own premise → source "derived".
  *
  * The plan's payment is applied at the end of the cycle (after interest), so it
  * does not reduce the ADB.
@@ -62,13 +62,12 @@ export function cycleInterest(args: CycleInterestArgs): Resolved<Cents> {
   const bal = BigInt(Math.max(0, opening.value));
   const value = divHalfEven(bal * BigInt(apr.value) * BigInt(days), DENOM);
   const formula = `${FORMULA_CONST} (${days} days)`;
-  if ((args.basis ?? "observed") === "projected") {
+  // A projected cycle, or a 0% APR (0 whatever the balance did), is not a guess.
+  if ((args.basis ?? "observed") === "projected" || apr.value === 0) {
     return derived(value, formula, [opening, apr], labelOpt);
   }
   return assumed(value, {
-    label:
-      args.label ??
-      `Interest ${month} (assumed: no dated transactions, balance held at the opening balance all cycle)`,
+    label: `${args.label ?? `Interest ${month}`} (assumed: no dated transactions, balance held at the opening balance all cycle)`,
     from: unionRefs([opening, apr]),
     math: {
       formula: `${formula}; assumes the balance stayed constant (no dated transactions for ${month})`,
