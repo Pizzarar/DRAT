@@ -223,6 +223,11 @@ export interface GoalsSummary {
 
 // ---- Mutations ----
 export type QueueAction = 'still-using' | 'not-using' | 'dismiss';
+export interface CardFactPatch {
+  aprBps?: number;
+  minPaymentCents?: Cents;
+  promoEndsOn?: IsoDate;
+}
 export interface CategoryRule {
   merchant: string;
   categoryId: string;

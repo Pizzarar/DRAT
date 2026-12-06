@@ -29,6 +29,7 @@ import type { Resolved, SourceRef } from '@clearpath/contract';
 import type {
   Account,
   Card,
+  CardFactPatch,
   CategorySpend,
   DebtPlan,
   DebtPlanRequest,
@@ -69,13 +70,23 @@ export function createMockRpc(): RpcClient {
   const { r, makeRef, override } = createLeaves(registry);
   const todayRef = () => r(TODAY, 'user', 'Today (fixed demo date)');
   let accounts: Account[] = seedAccounts(r);
-  let cards = seedCards(r);
+  let cards = seedCards(r).map((c) =>
+    c.id === 'ridge'
+      ? {
+          ...c,
+          apr: r(c.apr.value, 'assumed', c.apr.label ?? 'Ridge APR (bps)', {
+            range: { lo: 1599, hi: 2299 },
+          }),
+        }
+      : c,
+  );
   const loan = seedLoan(r);
   let txns: Transaction[] = seedTxns();
   let goalSeeds: GoalSeed[] = seedGoals(r);
   const caps = new Map<string, Resolved<number>>();
   let vault: { passphrase: string } | null = null;
   let importCount = 0;
+  let userExtraBudget: Money | null = null;
   const overrideLog = new Map<string, Resolved<string | null>>(); // txnId/cardId -> override
   const cardOverrides = new Map<string, Resolved<string>>();
   let queue: QueueCard[] = [
@@ -105,6 +116,7 @@ export function createMockRpc(): RpcClient {
   ];
 
   function extraBudgetDefault(): Money {
+    if (userExtraBudget) return userExtraBudget;
     return r(DEFAULT_EXTRA, 'assumed', 'Assumed extra monthly payment', {
       range: { lo: 20_000, hi: 40_000 },
     });
@@ -290,9 +302,15 @@ export function createMockRpc(): RpcClient {
     const extraInput =
       req.extraPaymentCents !== undefined ? r(req.extraPaymentCents, 'user', 'Extra payment (what-if)') : undefined;
     const extraBudget = extraInput
-      ? derived(extraDefault.value + extraInput.value, 'Extra monthly budget', 'assumed extra + what-if extra', [extraDefault, extraInput], {
-          check: (ins) => nums(ins).reduce((a, x) => a + x, 0),
-        })
+      ? derived(
+          extraDefault.value + extraInput.value,
+          'Extra monthly budget',
+          extraDefault.source === 'assumed' ? 'assumed extra + what-if extra' : 'baseline extra + what-if extra',
+          [extraDefault, extraInput],
+          {
+            check: (ins) => nums(ins).reduce((a, x) => a + x, 0),
+          },
+        )
       : extraDefault;
     const first = req.payFirstDebtId ? ds.find((d) => d.id === req.payFirstDebtId) : undefined;
     const firstOverride = first ? override(first.id, `Pay ${first.name} first`, `payfirst-${first.id}`) : undefined;
@@ -614,6 +632,66 @@ export function createMockRpc(): RpcClient {
             },
       );
       return goalsSummary();
+    },
+    async setCardFact(cardId, patch: CardFactPatch) {
+      const card = cards.find((x) => x.id === cardId);
+      if (!card) throw new Error(`unknown card ${cardId}`);
+      if (patch.aprBps !== undefined && (!Number.isFinite(patch.aprBps) || patch.aprBps < 0)) {
+        throw new Error('invalid aprBps');
+      }
+      if (
+        patch.minPaymentCents !== undefined &&
+        (!Number.isFinite(patch.minPaymentCents) || patch.minPaymentCents < 0)
+      ) {
+        throw new Error('invalid minPaymentCents');
+      }
+      if (patch.promoEndsOn !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(patch.promoEndsOn)) {
+        throw new Error('invalid promoEndsOn');
+      }
+      cards = cards.map((c) => {
+        if (c.id !== cardId) return c;
+        const apr =
+          patch.aprBps !== undefined
+            ? r(Math.round(patch.aprBps), 'user', c.apr.label ?? `${c.name} APR (bps)`)
+            : c.apr;
+        const minPayment =
+          patch.minPaymentCents !== undefined
+            ? r(Math.round(patch.minPaymentCents), 'user', c.minPayment.label ?? `${c.name} minimum`)
+            : c.minPayment;
+        let promo = c.promo;
+        if (patch.promoEndsOn !== undefined) {
+          const promoLabel = c.promo?.endsOn.label ?? `${c.name} promo ends`;
+          const endsOn = r(patch.promoEndsOn, 'user', promoLabel);
+          promo = c.promo
+            ? { ...c.promo, endsOn }
+            : {
+                kind: 'deferred-interest',
+                endsOn,
+                deferredInterestAccrued: r(0, 'user', `${c.name} deferred interest accrued`),
+              };
+        }
+        return {
+          ...c,
+          apr,
+          minPayment,
+          ...(promo ? { promo } : {}),
+        };
+      });
+      if (patch.promoEndsOn !== undefined) {
+        const shortName = card.name.split(' ')[0] ?? card.name;
+        queue = queue.map((q) =>
+          q.kind === 'promo-ending' && q.debtId === cardId
+            ? { ...q, title: `${shortName} promo ends ${patch.promoEndsOn}` }
+            : q,
+        );
+      }
+    },
+    async setExtraBudgetFact(amountCents) {
+      if (!Number.isFinite(amountCents) || amountCents < 0) {
+        throw new Error('invalid amountCents');
+      }
+      userExtraBudget = r(Math.round(amountCents), 'user', 'Monthly extra payment');
+      queue = queue.filter((q) => q.id !== 'q-extra');
     },
   };
   return raw;
