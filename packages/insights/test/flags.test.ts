@@ -6,6 +6,8 @@ const hist = (cat: string, a: number, b: number, c: number) => [
   tx('2026-08-10', -a, 'M', cat), tx('2026-09-10', -b, 'M', cat), tx('2026-10-10', -c, 'M', cat),
 ];
 
+const cap = (categoryId: string, capCents: number) => ({ categoryId, capCents, factId: `fact-${categoryId}` });
+
 describe('overspendFlags', () => {
   it('empty month -> no flags', () => {
     expect(overspendFlags([], '2026-11')).toEqual([]);
@@ -14,12 +16,12 @@ describe('overspendFlags', () => {
   it('no history -> no median flag, but cap still flags', () => {
     const t = [tx('2026-11-02', -90000, 'M', 'food')];
     expect(overspendFlags(t, '2026-11')).toEqual([]);
-    const f = overspendFlags(t, '2026-11', { food: 50000 });
+    const f = overspendFlags(t, '2026-11', [cap('food', 50000)]);
     expect(f).toHaveLength(1);
     expect(f[0]!.reasons).toEqual(['cap']);
     expect(f[0]!.overCap!.value).toBe(40000);
     expect(f[0]!.cap!.source).toBe('user');
-    expect(f[0]!.cap!.from).toEqual([{ kind: 'user', key: 'cap:food' }]);
+    expect(f[0]!.cap!.from).toEqual([{ kind: 'fact', id: 'fact-food' }]);
     expect(f[0]!.median).toBeUndefined();
   });
   it('flags >1.25x median with delta>=$25 and carries the math', () => {
@@ -45,7 +47,7 @@ describe('overspendFlags', () => {
   });
   it('both reasons can apply; sorted by size', () => {
     const t = [...hist('a', 10000, 10000, 10000), tx('2026-11-05', -20000, 'M', 'a'), ...hist('b', 1000, 1000, 1000), tx('2026-11-05', -5000, 'M', 'b')];
-    const f = overspendFlags(t, '2026-11', { a: 15000 });
+    const f = overspendFlags(t, '2026-11', [cap('a', 15000)]);
     expect(f.map((x) => x.categoryId)).toEqual(['a', 'b']);
     expect(f[0]!.reasons).toEqual(['median', 'cap']);
   });

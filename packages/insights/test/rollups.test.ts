@@ -73,3 +73,11 @@ describe('topMerchants', () => {
     expect(topMerchants(data, { from: '2030-01-01', to: '2030-01-31' }, 5)).toEqual([]);
   });
 });
+
+describe('category override provenance', () => {
+  it('statement leaf carries txn + override refs', () => {
+    const t = { ...tx('2026-11-01', -1000, 'A', 'food'), categoryOverrideId: 'ov-1' };
+    const leaf = spendByCategory([t], '2026-11').categories[0]!.total.math!.inputs[0] as { from: unknown };
+    expect(leaf.from).toEqual([{ kind: 'txn', id: t.id }, { kind: 'override', id: 'ov-1' }]);
+  });
+});

@@ -16,7 +16,18 @@ describe('Resolved contract on outputs', () => {
     n += assertResolvedContract(spendByCategory(ledger, '2026-11'));
     n += assertResolvedContract(monthlySeries(ledger, ['2026-08', '2026-11']));
     n += assertResolvedContract(topMerchants(ledger, { from: '2026-08-01', to: '2026-11-30' }, 5));
-    n += assertResolvedContract(overspendFlags(ledger, '2026-11', { food: 30000 }));
+    n += assertResolvedContract(overspendFlags(ledger, '2026-11', [{ categoryId: 'food', capCents: 30000, factId: 'f1' }]));
     expect(n).toBeGreaterThan(20);
+  });
+});
+
+describe('labels', () => {
+  it('top-level outputs carry non-empty labels', () => {
+    const m = spendByCategory(ledger, '2026-11');
+    const labels = [m.total, ...m.categories.map((c) => c.total), ...topMerchants(ledger, { from: '2026-08-01', to: '2026-11-30' }, 5).map((x) => x.total),
+      ...monthlySeries(ledger, ['2026-11']).map((x) => x.total)];
+    for (const f of overspendFlags(ledger, '2026-11', [{ categoryId: 'food', capCents: 30000, factId: 'f1' }])) labels.push(f.thisMonth, f.median!, f.delta!, f.cap!, f.overCap!);
+    expect(labels.length).toBeGreaterThan(8);
+    for (const l of labels) expect(l.label?.length ?? 0).toBeGreaterThan(0);
   });
 });

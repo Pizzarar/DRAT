@@ -8,6 +8,8 @@ export interface InsightTxn {
   merchant: string;
   categoryId: string | null;
   isTransfer: boolean;
+  /** Core override id when the user corrected this txn's category. */
+  categoryOverrideId?: string;
 }
 
 /** Month key, YYYY-MM */

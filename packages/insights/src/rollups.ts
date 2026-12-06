@@ -14,7 +14,10 @@ export function spendContribution(t: InsightTxn): number | null {
   return null;
 }
 
-const toInput = (t: InsightTxn): Resolved<number> => statement(spendContribution(t) as number, [{ kind: 'txn', id: t.id }]);
+const toInput = (t: InsightTxn): Resolved<number> => statement(spendContribution(t) as number, [
+    { kind: 'txn', id: t.id },
+    ...(t.categoryOverrideId ? [{ kind: 'override' as const, id: t.categoryOverrideId }] : []),
+  ]);
 const byId = (a: InsightTxn, b: InsightTxn) => (a.date + a.id < b.date + b.id ? -1 : 1);
 
 export interface CategorySpend {
@@ -36,7 +39,7 @@ export function spendByCategory(txns: InsightTxn[], month: Month): MonthSpend {
   }
   const categories: CategorySpend[] = [];
   for (const [categoryId, list] of groups) {
-    const total = sumResolved(`${categoryId} spend in ${month}`, list.map(toInput));
+    const total = sumResolved(`${categoryId} spend ${month}`, list.map(toInput));
     if (total.value > 0) categories.push({ categoryId, total });
   }
   categories.sort((a, b) => b.total.value - a.total.value || a.categoryId.localeCompare(b.categoryId));
@@ -44,6 +47,7 @@ export function spendByCategory(txns: InsightTxn[], month: Month): MonthSpend {
     categories.reduce((a, c) => a + c.total.value, 0),
     `total spend in ${month} = sum of category totals`,
     categories.map((c) => c.total),
+    `Total spend ${month}`,
   );
   return { month, categories, total };
 }
