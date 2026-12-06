@@ -14,7 +14,11 @@ export interface SubscriptionReview {
   /** Magnitudes (positive cents) */
   latest: Resolved<number>;
   previous?: Resolved<number>;
-  priceHike?: { delta: Resolved<number>; pctBp: Resolved<number> };
+  priceHike?: {
+    delta: Resolved<number>;
+    /** Absent when the previous charge was $0 (no percentage defined). */
+    pctBp?: Resolved<number>;
+  };
   missed?: { nextExpected: Resolved<string>; daysLate: Resolved<number> };
   annualCost: Resolved<number>;
 }
@@ -41,10 +45,13 @@ export function reviewSubscriptions(series: RecurringSeries[], today: string): S
       const previous = charge(prev, `${s.merchant} previous charge`);
       review.previous = previous;
       const d = latest.value - previous.value;
+      // previous === 0 (e.g. a trial month): the absolute >= $1 rule decides; no percentage is defined.
       if (d * 100 > previous.value * HIKE_PCT && d >= HIKE_MIN_CENTS) {
         review.priceHike = {
           delta: derived(d, 'latest charge - previous charge', [latest, previous], `${s.merchant} price increase`),
-          pctBp: derived(Math.round((d * 10000) / previous.value), '(latest - previous) / previous, in basis points', [latest, previous], `${s.merchant} price increase (bp)`),
+          ...(previous.value > 0
+            ? { pctBp: derived(Math.round((d * 10000) / previous.value), '(latest - previous) / previous, in basis points', [latest, previous], `${s.merchant} price increase (bp)`) }
+            : {}),
         };
       }
     }
