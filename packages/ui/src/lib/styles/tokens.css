@@ -1,9 +1,11 @@
 /* Clearpath UI design tokens — calm, high-contrast finance palette (>= 4.5:1 text contrast).
-   Zero external fonts or network URLs. */
+   Zero external fonts or network URLs. Shared across shell (B3), Num/MathPopover (B2), and tabs (B4/B5). */
 :root {
   /* Typography */
   --cp-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --cp-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --font-sans: var(--cp-font-sans);
+  --font-mono: var(--cp-font-mono);
 
   /* Surfaces */
   --cp-bg: #f8fafc;
@@ -25,6 +27,21 @@
   --cp-border-subtle: #e2e8f0;
   --cp-border-interactive: #94a3b8;
   --cp-focus-ring: #2563eb;
+
+  /* Conventional shell & route aliases */
+  --color-bg: var(--cp-bg);
+  --color-surface: var(--cp-surface);
+  --color-surface-muted: var(--cp-surface-subtle);
+  --color-border: var(--cp-border);
+  --color-text: var(--cp-text);
+  --color-text-muted: var(--cp-text-muted);
+  --color-accent: var(--cp-accent);
+  --color-accent-strong: var(--cp-accent-strong);
+  --color-accent-subtle: #eff6ff;
+  --color-accent-contrast: #ffffff;
+  --color-danger: #991b1b;
+  --color-danger-bg: #fef2f2;
+  --color-focus: var(--cp-focus-ring);
 
   /* Source badge palettes (all text >= 4.5:1 against badge bg) */
   --cp-badge-statement-bg: #eff6ff;
@@ -55,13 +72,52 @@
   --cp-space-5: 1.25rem;
   --cp-space-6: 1.5rem;
 
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
   /* Radii & Shadows */
   --cp-radius-sm: 0.375rem;
   --cp-radius-md: 0.5rem;
   --cp-radius-lg: 0.875rem;
   --cp-radius-pill: 9999px;
   --cp-shadow-lg: 0 20px 25px -5px rgba(15, 23, 42, 0.16), 0 8px 10px -6px rgba(15, 23, 42, 0.1);
+  --radius: var(--cp-radius-md);
 
   /* Touch target minimum */
   --cp-tap-min: 44px;
+  --tap-min: var(--cp-tap-min);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }

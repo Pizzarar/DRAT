@@ -83,3 +83,36 @@ export {
   type DefaultRule,
   type LearnedRule,
 } from './categorize.js';
+
+export { findTransfers, MAX_TRANSFER_GAP_DAYS } from './transfers.js';
+export type { DetectAccount, DetectTxn, TransferKind, TransferPair } from './transfers.js';
+export { detectRecurring, seriesId, fnv1a, AMOUNT_TOLERANCE } from './detect.js';
+export type { DetectOptions } from './detect.js';
+
+export { MemoryLedgerStore, type LedgerStore, type MemoryLedgerStoreOptions } from './ledger.js';
+export type {
+  BatchStatus,
+  ImportOptions,
+  ImportResult,
+  LedgerAccount,
+  LedgerBalance,
+  LedgerStatement,
+  LedgerTxn,
+  NewAccount,
+  NewStatement,
+  NewTxn,
+  ReviewItem,
+  ReviewItemKind,
+  StatementPatch,
+  StatementReconcile,
+  TxnRange,
+} from './ledger-types.js';
+export {
+  computeDedupeKeys,
+  fileSha256,
+  normalizeDescription,
+  sha256Hex,
+  type DedupeKey,
+} from './dedupe.js';
+export { GAP_FORMULA, computeReconcile, reconcileAccount, reviewItemsFor } from './reconcile.js';
+export { NEAR_MATCH_DAYS, importStatement, importStatements } from './importer.js';

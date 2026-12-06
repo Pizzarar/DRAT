@@ -16,7 +16,7 @@
   },
   {
     "id": "debt-payment-card-loan",
-    "pattern": "\\bpayment\\s+to\\b.*\\b(?:visa|mastercard|amex|discover|card|credit)\\b|\\b(?:credit\\s+card|loan|mortgage)\\s+(?:payment|pmt)\\b",
+    "pattern": "\\bpayment\\s+to\\b.*\\b(?:visa|mastercard|amex|discover|card|credit)\\b|\\b(?:credit\\s+(?:card|crd)|loan|mortgage)\\s+(?:payment|pmt|autopay)|\\b(?:american\\s+express|amex|discover|capital\\s+one)\\s+(?:ach\\s+)?(?:pmt|payment|autopay)\\b",
     "categoryId": "debt_payment"
   },
   {
@@ -51,7 +51,7 @@
   },
   {
     "id": "utilities-electric-gas",
-    "pattern": "\\b(?:electric|power\\s+co(?:mpany)?|natural\\s+gas|gas\\s+co(?:mpany)?|utilit(?:y|ies)|pg&e|con\\s*ed(?:ison)?|southwest\\s+gas|pacific\\s+gas|socalgas|puget\\s+sound\\s+energy|duke\\s+energy|energy\\s+(?:co|company|services)|xcel\\s+energy|atmos\\s+energy|dominion\\s+energy|centerpoint\\s+energy|national\\s+grid|pse&g|comed|fpl)\\b",
+    "pattern": "\\b(?:electric|power\\s+co(?:mpany)?|natural\\s+gas|gas\\s+co(?:mpany)?|utilit(?:y|ies)|pg&e|con\\s*ed(?:ison)?|southwest\\s+gas|pacific\\s+gas|socalgas|puget\\s+sound\\s+energy|duke\\s+energy|xcel\\s+energy|atmos\\s+energy|dominion\\s+energy|centerpoint\\s+energy|national\\s+grid|pse&g|comed|fpl)\\b",
     "categoryId": "utilities"
   },
   {
@@ -61,12 +61,12 @@
   },
   {
     "id": "phone-internet-isp",
-    "pattern": "\\b(?:internet|broadband|fiber|comcast|xfinity|spectrum|cox\\s+comm(?:unications)?|centurylink|frontier\\s+comm)\\b",
+    "pattern": "\\b(?:internet|broadband|(?:google|at&t|att|sonic|frontier)\\s+fiber|fiber\\s+internet|comcast|xfinity|spectrum|cox\\s+comm(?:unications)?|centurylink|frontier\\s+comm)\\b",
     "categoryId": "phone_internet"
   },
   {
     "id": "phone-internet-wireless",
-    "pattern": "\\b(?:wireless|mobile|cellular|telecom|verizon|at&t|t-mobile|mint\\s+mobile|google\\s+fi|cricket\\s+wireless)\\b",
+    "pattern": "\\b(?:wireless|(?:boost|us|xfinity|visible)\\s+mobile|cellular|telecom|verizon|at&t|t-mobile|mint\\s+mobile|google\\s+fi|cricket\\s+wireless)\\b",
     "categoryId": "phone_internet"
   },
   {
@@ -86,7 +86,7 @@
   },
   {
     "id": "groceries-markets",
-    "pattern": "\\b(?:grocer(?:y|ies)?|supermarket|farmers?\\s+market|food\\s+market|fresh\\s+market|meat\\s+market|natural\\s+market|foods|whole\\s+foods|trader\\s+joe'?s?|kroger|safeway|albertsons|publix|wegmans|aldi|lidl|sprouts|h-e-b|heb|meijer|food\\s+lion|ralphs|vons|giant\\s+eagle|stop\\s*&\\s*shop|shoprite|winco|fred\\s+meyer|harris\\s+teeter|instacart|butcher)\\b",
+    "pattern": "\\b(?:grocer(?:y|ies)?|supermarket|farmers?\\s+market|food\\s+market|fresh\\s+market|meat\\s+market|natural\\s+market|whole\\s+foods|trader\\s+joe'?s?|kroger|safeway|albertsons|publix|wegmans|aldi|lidl|sprouts|h-e-b|heb|meijer|food\\s+lion|ralphs|vons|giant\\s+eagle|stop\\s*&\\s*shop|shoprite|winco|fred\\s+meyer|harris\\s+teeter|instacart|butcher)\\b",
     "categoryId": "groceries"
   },
   {
@@ -96,7 +96,7 @@
   },
   {
     "id": "dining-restaurants",
-    "pattern": "\\b(?:pizza|pizzeria|taco|taqueria|burger|sushi|ramen|noodle|bistro|steakhouse|seafood|bbq|deli|sandwich|restaurant|brewery|chipotle|panera|mcdonald'?s?|wendy'?s?|chick-fil-a|sweetgreen|shake\\s+shack|in-n-out|five\\s+guys|panda\\s+express|olive\\s+garden|ihop|denny'?s?)\\b",
+    "pattern": "\\b(?:pizza|pizzeria|tacos?|taqueria|burger|sushi|ramen|noodle|bistro|steakhouse|seafood|bbq|deli|sandwich|restaurant|brewery|chipotle|panera|mcdonald'?s?|wendy'?s?|chick-fil-a|sweetgreen|shake\\s+shack|in-n-out|five\\s+guys|panda\\s+express|olive\\s+garden|ihop|denny'?s?)\\b",
     "categoryId": "dining"
   },
   {
@@ -126,12 +126,12 @@
   },
   {
     "id": "subscriptions-cloud-saas",
-    "pattern": "\\b(?:cloud|storage|icloud|dropbox|google\\s+one|onedrive|backblaze|github|adobe|microsoft\\s+365|openai|chatgpt|anthropic|notion|1password|bitwarden|vpn|membership|subscription)\\b",
+    "pattern": "\\b(?:cloud\\s+storage|google\\s+cloud|icloud|dropbox|google\\s+one|onedrive|backblaze|github|adobe|microsoft\\s+365|openai|chatgpt|anthropic|notion|1password|bitwarden|vpn|membership|subscription)\\b",
     "categoryId": "subscriptions"
   },
   {
     "id": "subscriptions-news",
-    "pattern": "\\b(?:news|nytimes|new\\s+york\\s+times|washington\\s+post|wsj|wall\\s+street\\s+journal|substack|patreon|audible|kindle)\\b",
+    "pattern": "\\b(?:apple\\s+news|nytimes|new\\s+york\\s+times|washington\\s+post|wsj|wall\\s+street\\s+journal|substack|patreon|audible|kindle)\\b",
     "categoryId": "subscriptions"
   },
   {

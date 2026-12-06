@@ -49,6 +49,7 @@ export interface ConfirmCategoryResult {
   learnedRule?: LearnedRule;
 }
 
+// RULE POLICY (rules/default.json has no comments): when unsure, return null (Uncategorized, shown in review) rather than a confident guess; a wrong category is worse than none, and a learned 'always' rule fixes null cleanly. Never add broad patterns to claw back accuracy.
 export const DEFAULT_RULES: readonly DefaultRule[] =
   defaultRulesJson as DefaultRule[];
 

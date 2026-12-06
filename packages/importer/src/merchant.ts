@@ -6,6 +6,8 @@ export interface NormalizedMerchant {
 const US_STATES =
   'AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC';
 
+const US_STATES_NO_CO = US_STATES.replace('|CO|', '|');
+
 const TWO_WORD_CITY_PREFIXES =
   'NEW|SAN|SANTA|LOS|LAS|FORT|FT|ST|SAINT|MOUNT|MT|PORT|WEST|EAST|NORTH|SOUTH|GRAND|SALT|PALM|LONG|LAKE|CAPE|EL|LA';
 
@@ -26,8 +28,10 @@ const UBER_EATS_STAR = /^UBER\s*\*\s*EATS\b/i;
 const ASTERISK_REF_TAIL = /\s*\*.*$/;
 
 // Phone numbers: 10-digit (with separators) or 7-digit (xxx-xxxx)
-const PHONE_NUMBER_10 =
-  /(?:\s+|^)(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}\b/g;
+const PHONE_NUMBER_10 = new RegExp(
+  `(?:\\s+|^)(?:\\+?1[-.\\s]?)?(?:\\(\\d{3}\\)|\\d{3})[-.\\s]\\d{3}[-.\\s]\\d{4}\\b(?:\\s+(?:${US_STATES})\\s*$)?`,
+  'gi',
+);
 const PHONE_NUMBER_7 = /(?:\s+|^)\d{3}[-.]\d{4}\b/g;
 
 // Trailing subdomain/URL noise (e.g. "HELP.UBER.COM", "AMZN.COM/BILL") when preceded by merchant text
@@ -52,13 +56,15 @@ const COMMA_CITY_STATE_TAIL = new RegExp(
 
 // Two-word known-prefix CITY ST without comma/store delimiter (e.g. "SAN FRANCISCO CA")
 const TWO_WORD_CITY_STATE_TAIL = new RegExp(
-  `\\s+(?:${TWO_WORD_CITY_PREFIXES})\\s+[A-Z][A-Z.'-]*\\s+(?:${US_STATES})\\s*$`,
+  `\\s+(?:${TWO_WORD_CITY_PREFIXES})\\s+[A-Z][A-Z.'-]*\\s+(?:${US_STATES_NO_CO})\\s*$`,
   'i',
 );
 
 // Single-word CITY ST without comma/store delimiter (e.g. "SEATTLE WA")
+// `CO` is excluded here: undelimited, it is far more often "Company" than Colorado
+// ("PORTLAND ELECTRIC CO"); Colorado still strips after a comma or store number.
 const ONE_WORD_CITY_STATE_TAIL = new RegExp(
-  `\\s+[A-Z][A-Z.'-]{2,}\\s+(?:${US_STATES})\\s*$`,
+  `\\s+[A-Z][A-Z.'-]{2,}\\s+(?:${US_STATES_NO_CO})\\s*$`,
   'i',
 );
 
@@ -67,7 +73,7 @@ const TRAILING_STORE_OR_DIGITS =
   /(?:,\s*|\s+)(?:(?:STORE|STR|LOC|UNIT|NO\.?)\s*#?\d+|#\d+|[A-Z]-?\d{3,}|\d{3,})\s*$/i;
 
 // Store number followed by a lone city word whose state was truncated off (e.g. "0098 PORTLAND", "57446 TACOMA")
-const STORE_NUMBER_AND_BARE_CITY_TAIL = /\s+(?:#\d+|\d{3,})\s+[A-Z][A-Z.'-]{2,}\s*$/i;
+const STORE_NUMBER_AND_BARE_CITY_TAIL = /\s+(?:#\d+|\d{4,})\s+[A-Z][A-Z.'-]{2,}\s*$/i;
 
 // Inline store numbers like "#4471" (including attached "BP#8372648") or long digit runs (5+ digits)
 const INLINE_STORE_NUMBER = /\s*#\d+\b/g;

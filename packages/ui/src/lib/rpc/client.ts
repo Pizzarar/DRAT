@@ -4,7 +4,9 @@ import { createMockRpc } from './mock';
 import type {
   Account,
   Card,
+  CardFactPatch,
   CategoryRule,
+  Cents,
   DescribeRequest,
   DebtPlan,
   DebtPlanRequest,
@@ -44,6 +46,16 @@ export interface RpcClient {
   /** @import owns the real rule; mocked. Re-categorizes all of the merchant's txns. */
   setCategoryRule(rule: CategoryRule): Promise<void>;
   updateGoal(goalId: string, patch: GoalPatch): Promise<GoalsSummary>;
+  /**
+   * Save user-entered card facts (source 'user', SourceRef kind 'fact'); recomputes on next read.
+   * Follow-up UX-RPC-SWAP wires setCardFact to @core-2's real RPC contract.
+   */
+  setCardFact(cardId: string, patch: CardFactPatch): Promise<void>;
+  /**
+   * Save user-entered baseline monthly extra payment (source 'user', SourceRef kind 'fact').
+   * Follow-up UX-RPC-SWAP wires setExtraBudgetFact to @core-2's real RPC contract.
+   */
+  setExtraBudgetFact(amountCents: Cents): Promise<void>;
 }
 
 export const rpc: RpcClient = createMockRpc();
