@@ -6,13 +6,15 @@
  *   opening → + interest (+ fee) (+ dated charges/credits) → − payment
  *           → (+ back interest at a deferred-promo cliff) → closing
  *
- * Payment allocation each month:
+ * Budget allocation each month is the waterfall (waterfall.ts):
  *   1. every open debt gets its minimum payment (paid even if the budget is short;
  *      the gap is reported as budgetShortfallCents);
- *   2. extra = budget − Σ minimums goes to debts in `orderFor()` order, spilling
- *      to the next debt once one is paid off (freed minimums roll over because
- *      the budget is fixed);
- *   3. anything left once every debt is at 0 → savingsDepositCents.
+ *   2. emergency-fund floor: deposit to savings until savings ≥ the floor;
+ *   3. extra goes to debts in `orderFor()` order (promo-guard targets, then the
+ *      strategy), spilling to the next debt once one is paid off (freed minimums
+ *      roll over because the budget is fixed);
+ *   4. anything left once every debt is at 0 → savingsDepositCents.
+ * Savings earn input.savingsApy ÷ 12 on the opening balance each month.
  *
  * Interest source rule (keeps projections from spamming "assumed"): a cycle at or
  * before input.actualsThroughMonth is "observed" — without dated txns its interest
@@ -34,6 +36,14 @@ import { addCents, applyBps, assertCents, assertNonNegativeBps, assertNonNegativ
 import { backInterestAtCliff, chargedApr, priorShadow, transferFee, validatePromo } from "./promo.js";
 import { derived, stated, type Resolved } from "./resolved.js";
 import { effectiveStrategy, strategyOrder, type OrderContext } from "./strategies/order.js";
+import {
+  allocateMonth,
+  closeSavings,
+  resolveEfFloor,
+  resolveSavingsApy,
+  resolveSavingsStart,
+  savingsInterest,
+} from "./waterfall.js";
 import type {
   DatedTxn,
   Debt,
@@ -107,6 +117,13 @@ interface DebtState {
   hadRow: boolean;
 }
 
+interface SavingsState {
+  floor: Resolved<Cents>;
+  start: Resolved<Cents>;
+  apy: Resolved<number>;
+  balance: Cents;
+}
+
 interface Pending {
   st: DebtState;
   row: Omit<DebtMonth, "paymentCents" | "closingCents" | "backInterest" | "negativeAmortization">;
@@ -119,6 +136,14 @@ export function simulate(input: SimInput, plan: Plan, opts: SimOptions = {}): Si
   const priority = (opts.priority ?? []).map((t) => ({ debtId: t.debtId, untilMonth: t.untilMonth }));
   const maxMonths = input.maxMonths ?? DEFAULT_MAX_MONTHS;
   const budget = plan.monthlyBudget.value;
+  const start = resolveSavingsStart(input);
+  const sav: SavingsState = {
+    floor: resolveEfFloor(input, plan),
+    start,
+    apy: resolveSavingsApy(input),
+    balance: start.value,
+  };
+  const throughIdx = input.throughMonth === undefined ? -Infinity : monthIndex(input.throughMonth);
 
   const states: DebtState[] = input.debts.map((debt) => {
     const prior = priorShadow(debt, input.startMonth);
@@ -153,16 +178,17 @@ export function simulate(input: SimInput, plan: Plan, opts: SimOptions = {}): Si
   let capped = false;
   for (let i = 0; ; i++) {
     const month = addMonths(input.startMonth, i);
-    const pendingWork = states.some((s) => s.balance > 0) || monthIndex(month) <= lastTxnIdx;
+    const idx = monthIndex(month);
+    const pendingWork = states.some((s) => s.balance > 0) || idx <= lastTxnIdx || idx <= throughIdx;
     if (!pendingWork) break;
     if (i >= maxMonths) {
       capped = true;
       break;
     }
-    months.push(simulateMonth(input, plan, priority, budget, states, month, i));
+    months.push(simulateMonth(input, plan, priority, budget, states, sav, month, i));
   }
 
-  return buildResult(input, plan, priority, states, months, capped);
+  return buildResult(input, plan, priority, states, sav, months, capped);
 }
 
 function simulateMonth(
@@ -171,6 +197,7 @@ function simulateMonth(
   priority: readonly PriorityTarget[],
   budget: Cents,
   states: DebtState[],
+  sav: SavingsState,
   month: Month,
   i: number,
 ): MonthRow {
@@ -242,15 +269,9 @@ function simulateMonth(
     });
   }
 
-  // 2. Allocate the budget: minimums first, then extra in strategy order.
-  const pay = new Map<string, Cents>();
-  let minimumsCents = 0;
-  for (const p of pending) {
-    pay.set(p.st.debt.id, p.row.minPaymentCents);
-    minimumsCents = addCents(minimumsCents, p.row.minPaymentCents, "minimums");
-  }
-  const budgetShortfallCents = Math.max(0, minimumsCents - budget);
-  let extra = Math.max(0, budget - minimumsCents);
+  // 2. Savings interest, then the waterfall: minimums → EF floor → extra in order → savings.
+  const savingsInterestCents = savingsInterest(sav.balance, sav.apy.value);
+  const afterInterest = addCents(sav.balance, savingsInterestCents, "savings");
   const ctx: OrderContext = {
     month,
     open: pending.map((p) => ({
@@ -260,21 +281,17 @@ function simulateMonth(
       aprBps: p.aprBps,
     })),
   };
-  const pendingById = new Map(pending.map((p) => [p.st.debt.id, p]));
-  for (const id of orderFor(ctx, plan, priority)) {
-    if (extra <= 0) break;
-    const p = pendingById.get(id);
-    if (!p) continue;
-    const already = pay.get(id)!;
-    const add = Math.min(extra, Math.max(0, p.statementCents - already));
-    pay.set(id, already + add);
-    extra -= add;
-  }
-  const savingsDepositCents = extra;
+  const w = allocateMonth({
+    budgetCents: budget,
+    debts: pending.map((p) => ({ id: p.st.debt.id, owedCents: p.statementCents, minPaymentCents: p.row.minPaymentCents })),
+    order: orderFor(ctx, plan, priority),
+    efNeedCents: Math.max(0, sav.floor.value - afterInterest),
+  });
+  const pay = w.pay;
+  sav.balance = closeSavings(sav.balance, savingsInterestCents, w.efDepositCents, w.savingsDepositCents);
 
   // 3. Apply payments, post back interest at a deferred cliff, close the month.
   const debts: DebtMonth[] = [];
-  let paymentsCents = 0;
   for (const p of pending) {
     const { st } = p;
     const paymentCents = pay.get(st.debt.id)!;
@@ -292,7 +309,6 @@ function simulateMonth(
     st.balance = closingCents;
     st.paidCents = addCents(st.paidCents, paymentCents, `${st.debt.id} total paid`);
     st.hadRow = true;
-    paymentsCents = addCents(paymentsCents, paymentCents, "payments");
     // A new payoff month when this cycle owed something (a re-charged debt paid off
     // again moves it forward); a credit-only cycle keeps the earlier one.
     if (closingCents > 0) st.payoffMonth = null;
@@ -312,10 +328,13 @@ function simulateMonth(
     month,
     debts,
     budgetCents: budget,
-    minimumsCents,
-    paymentsCents,
-    savingsDepositCents,
-    budgetShortfallCents,
+    minimumsCents: w.minimumsCents,
+    paymentsCents: w.paymentsCents,
+    efDepositCents: w.efDepositCents,
+    savingsDepositCents: w.savingsDepositCents,
+    savingsInterestCents,
+    savingsBalanceCents: sav.balance,
+    budgetShortfallCents: w.budgetShortfallCents,
   };
 }
 
@@ -323,7 +342,11 @@ function buildResult(
   input: SimInput,
   plan: Plan,
   priority: PriorityTarget[],
-  states: DebtState[], months: MonthRow[], capped: boolean): SimResult {
+  states: DebtState[],
+  sav: SavingsState,
+  months: MonthRow[],
+  capped: boolean,
+): SimResult {
   const n = months.length;
   const lastMonth = n > 0 ? months[n - 1]!.month : null;
   const sum = (rs: readonly Resolved<Cents>[]) => sumCents(rs.map((r) => r.value));
@@ -394,9 +417,37 @@ function buildResult(
       sumCents(months.map((m) => m.savingsDepositCents)),
       `Σ budget left after all debts were paid (${savingsMonths} months)`,
       [plan.monthlyBudget],
-      { label: "Total to savings" },
+      { label: "Total to savings (after debts)" },
     ),
   };
+  const efMonths = months.filter((m) => m.efDepositCents > 0).length;
+  const totalEfDeposits = derived(
+    sumCents(months.map((m) => m.efDepositCents)),
+    `Σ deposits toward the emergency-fund floor (${efMonths} months)`,
+    [sav.floor, plan.monthlyBudget],
+    { label: "Total to the emergency fund" },
+  );
+  const totalSavingsInterest = derived(
+    sumCents(months.map((m) => m.savingsInterestCents)),
+    `Σ monthly savings interest (opening savings × rate ÷ 12, ${n} months)`,
+    [sav.start, sav.apy],
+    { label: "Total savings interest" },
+  );
+  const endingCents = sumCents([
+    sav.start.value,
+    totalEfDeposits.value,
+    totals.totalSavingsDeposits.value,
+    totalSavingsInterest.value,
+  ]);
+  if (endingCents !== sav.balance) {
+    throw new Error(`engine invariant broken for savings: ending ${sav.balance} ≠ identity ${endingCents}`);
+  }
+  const endingSavings = derived(
+    endingCents,
+    "savings at start + emergency-fund deposits + savings deposits + savings interest",
+    [sav.start, totalEfDeposits, totals.totalSavingsDeposits, totalSavingsInterest],
+    { label: "Savings at end" },
+  );
 
   const allClear = states.every((s) => s.balance <= 0);
   let payoffMonth: Month | null = null;
@@ -412,8 +463,10 @@ function buildResult(
     startMonth: input.startMonth,
     strategy: effectiveStrategy(plan),
     priority,
+    efFloor: sav.floor,
+    savingsStart: sav.start,
     months,
-    totals,
+    totals: { ...totals, totalEfDeposits, totalSavingsInterest, endingSavings },
     perDebt,
     payoffMonth,
     capped,
@@ -471,6 +524,13 @@ function validate(input: SimInput, plan: Plan, opts: SimOptions): void {
   }
   assertNonNegativeCents(plan.monthlyBudget.value, "monthly budget");
   validateStrategy(plan, ids);
+  if (input.throughMonth !== undefined && !isValidMonth(input.throughMonth)) {
+    throw new RangeError(`throughMonth "${input.throughMonth}" must be YYYY-MM`);
+  }
+  if (input.monthlyExpenses !== undefined) assertNonNegativeCents(input.monthlyExpenses.value, "monthly expenses");
+  if (input.savingsStart !== undefined) assertNonNegativeCents(input.savingsStart.value, "savings start");
+  if (input.savingsApy !== undefined) assertNonNegativeBps(input.savingsApy.value, "savings rate");
+  if (plan.efFloor !== undefined) assertNonNegativeCents(plan.efFloor.value, "emergency-fund floor");
   for (const t of opts.priority ?? []) {
     if (!ids.has(t.debtId)) throw new RangeError(`priority target references unknown debt "${t.debtId}"`);
     if (!isValidMonth(t.untilMonth)) throw new RangeError(`priority target untilMonth "${t.untilMonth}" must be YYYY-MM`);
