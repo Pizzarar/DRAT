@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ParseError,
   parseAmountToCents,
   parseOfx,
   parseOfxDate,
@@ -195,7 +196,8 @@ describe('OFX / QFX parser', () => {
     expect(res.kind).toBe('parsed');
     if (res.kind !== 'parsed') return;
 
-    const { statement } = res;
+    expect(res.statements).toHaveLength(1);
+      const statement = res.statements[0]!;
     expect(statement.format).toBe('ofx');
     expect(statement.accountId).toBe('CHK-9001');
     expect(statement.accountType).toBe('checking');
@@ -246,7 +248,8 @@ describe('OFX / QFX parser', () => {
     expect(res.kind).toBe('parsed');
     if (res.kind !== 'parsed') return;
 
-    const { statement } = res;
+    expect(res.statements).toHaveLength(1);
+      const statement = res.statements[0]!;
     expect(statement.format).toBe('ofx');
     expect(statement.accountId).toBe('SAV-6104');
     expect(statement.accountType).toBe('savings');
@@ -281,14 +284,14 @@ describe('OFX / QFX parser', () => {
     expect(res.kind).toBe('parsed');
     if (res.kind !== 'parsed') return;
 
-    expect(res.statement.format).toBe('qfx');
-    expect(res.statement.accountId).toBe('XXXX-XXXX-XXXX-5512');
-    expect(res.statement.accountType).toBe('credit_card');
-    expect(res.statement.closingBalance).toEqual({
+    expect(res.statements[0]!.format).toBe('qfx');
+    expect(res.statements[0]!.accountId).toBe('XXXX-XXXX-XXXX-5512');
+    expect(res.statements[0]!.accountType).toBe('credit_card');
+    expect(res.statements[0]!.closingBalance).toEqual({
       amountCents: -42135,
       date: '2026-01-31',
     });
-    expect(res.statement.txns).toEqual([
+    expect(res.statements[0]!.txns).toEqual([
       {
         accountId: 'XXXX-XXXX-XXXX-5512',
         date: '2026-01-10',
@@ -323,15 +326,96 @@ describe('OFX / QFX parser', () => {
   });
 
   it('computes exact integer cents via string math without floating-point drift', () => {
-    expect(parseAmountToCents('-19.99', 'ofx')).toBe(-1999);
-    expect(parseAmountToCents('19.99', 'ofx')).toBe(1999);
-    expect(parseAmountToCents('18.90', 'ofx')).toBe(1890);
-    expect(parseAmountToCents('100.10', 'ofx')).toBe(10010);
-    expect(parseAmountToCents('-50', 'ofx')).toBe(-5000);
-    expect(parseAmountToCents('-12.5', 'ofx')).toBe(-1250);
-    expect(parseAmountToCents('-.50', 'ofx')).toBe(-50);
-    expect(parseAmountToCents('-42,50', 'ofx')).toBe(-4250);
-    expect(Object.is(parseAmountToCents('-0.00', 'ofx'), 0)).toBe(true);
+    expect(parseAmountToCents('-19.99')).toBe(-1999);
+    expect(parseAmountToCents('19.99')).toBe(1999);
+    expect(parseAmountToCents('18.90')).toBe(1890);
+    expect(parseAmountToCents('100.10')).toBe(10010);
+    expect(parseAmountToCents('-50')).toBe(-5000);
+    expect(parseAmountToCents('-12.5')).toBe(-1250);
+    expect(parseAmountToCents('-.50')).toBe(-50);
+    expect(parseAmountToCents('1,234.56')).toBe(123456);
+    expect(parseAmountToCents('(12.34)')).toBe(-1234);
+    expect(parseAmountToCents('+$5')).toBe(500);
+    expect(Object.is(parseAmountToCents('-0.00'), 0)).toBe(true);
+  });
+
+  it('rejects ambiguous, mis-grouped, over-precise and double-signed amounts (no rounding/guessing)', () => {
+    for (const bad of [
+      '1.234,56',
+      '1,2.50',
+      '(-12.34)',
+      '-(12.34)',
+      '12.345',
+      '0.001',
+      '-42,50',
+      '1,23',
+      '12,34,567',
+      '1234,567',
+      '--5',
+      '12.',
+      '.',
+      '',
+      '1e5',
+      '12 34',
+    ]) {
+      expect(() => parseAmountToCents(bad), bad).toThrow(ParseError);
+    }
+    try {
+      parseAmountToCents('12.345', 'row 7');
+      expect.unreachable();
+    } catch (e) {
+      expect(e).toBeInstanceOf(ParseError);
+      expect((e as ParseError).raw).toBe('12.345');
+      expect((e as ParseError).where).toBe('row 7');
+      expect((e as Error).message).toContain('"12.345"');
+      expect((e as Error).message).toContain('row 7');
+    }
+  });
+
+  it('reports the line of a bad OFX TRNAMT', () => {
+    const doc = `<OFX>\n<STMTRS>\n<BANKACCTFROM><ACCTID>A1</BANKACCTFROM>\n<BANKTRANLIST>\n<STMTTRN><DTPOSTED>20260101<TRNAMT>1.234,56<FITID>F</STMTTRN>\n</BANKTRANLIST></STMTRS></OFX>`;
+    expect(() => parseOfx(doc)).toThrow(/"1\.234,56".*line 5/);
+  });
+
+  it('returns one statement per STMTRS/CCSTMTRS, each txn keeping its own account', () => {
+    const doc = `<OFX>
+<BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD
+<BANKACCTFROM><ACCTID>CHK1<ACCTTYPE>CHECKING</BANKACCTFROM>
+<BANKTRANLIST><DTSTART>20260101<DTEND>20260131
+<STMTTRN><DTPOSTED>20260105<TRNAMT>-10.00<FITID>A1<NAME>ONE</STMTTRN>
+</BANKTRANLIST>
+<LEDGERBAL><BALAMT>100.00<DTASOF>20260131</LEDGERBAL>
+</STMTRS></STMTTRNRS>
+<STMTTRNRS><STMTRS><CURDEF>USD
+<BANKACCTFROM><ACCTID>SAV2<ACCTTYPE>SAVINGS</BANKACCTFROM>
+<BANKTRANLIST><DTSTART>20260102<DTEND>20260130
+<STMTTRN><DTPOSTED>20260110<TRNAMT>5.00<FITID>B1<NAME>TWO</STMTTRN>
+<STMTTRN><DTPOSTED>20260111<TRNAMT>6.00<FITID>B2<NAME>THREE</STMTTRN>
+</BANKTRANLIST>
+<LEDGERBAL><BALAMT>900.00<DTASOF>20260130</LEDGERBAL>
+</STMTRS></STMTTRNRS></BANKMSGSRSV1>
+<CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><CURDEF>USD
+<CCACCTFROM><ACCTID>CC3</CCACCTFROM>
+<BANKTRANLIST><DTSTART>20260101<DTEND>20260131
+<STMTTRN><DTPOSTED>20260112<TRNAMT>-7.00<FITID>C1<NAME>FOUR</STMTTRN>
+</BANKTRANLIST>
+<LEDGERBAL><BALAMT>-7.00<DTASOF>20260131</LEDGERBAL>
+</CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1>
+</OFX>`;
+    const stmts = parseOfx(doc);
+    expect(stmts.map((s) => s.accountId)).toEqual(['CHK1', 'SAV2', 'CC3']);
+    expect(stmts.map((s) => s.accountType)).toEqual(['checking', 'savings', 'credit_card']);
+    expect(stmts.map((s) => s.txns.length)).toEqual([1, 2, 1]);
+    expect(stmts.map((s) => s.rowsSeen)).toEqual([1, 2, 1]);
+    expect(stmts[0]!.txns[0]).toMatchObject({ accountId: 'CHK1', fitid: 'A1' });
+    expect(stmts[1]!.txns.map((t) => t.accountId)).toEqual(['SAV2', 'SAV2']);
+    expect(stmts[2]!.txns[0]).toMatchObject({ accountId: 'CC3', amountCents: -700 });
+    expect(stmts.map((s) => s.closingBalance?.amountCents)).toEqual([10000, 90000, -700]);
+    expect(stmts[1]!.periodStart).toBe('2026-01-02');
+
+    const res = parseStatement(doc, { fileName: 'multi.ofx' });
+    expect(res.kind).toBe('parsed');
+    if (res.kind === 'parsed') expect(res.statements).toHaveLength(3);
   });
 
   it('decodes legacy Windows-1252 high bytes in OFX 1.x without throwing', () => {
@@ -347,8 +431,8 @@ describe('OFX / QFX parser', () => {
     raw[prefix.length] = 0xc9; // É in Windows-1252 (invalid standalone UTF-8 byte)
     raw.set(suffix, prefix.length + 1);
 
-    const stmt = parseOfx(raw);
-    expect(stmt.txns[0]?.payee).toBe('CAFÉ');
-    expect(stmt.txns[0]?.amountCents).toBe(-525);
+    const [stmt] = parseOfx(raw);
+    expect(stmt!.txns[0]?.payee).toBe('CAFÉ');
+    expect(stmt!.txns[0]?.amountCents).toBe(-525);
   });
 });

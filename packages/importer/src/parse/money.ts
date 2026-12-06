@@ -1,92 +1,68 @@
+/** Typed parse failure; carries the offending raw value and its location when known. */
+export class ParseError extends Error {
+  readonly raw: string | undefined;
+  readonly where: string | undefined;
+
+  constructor(message: string, raw?: string, where?: string) {
+    super(message);
+    this.name = 'ParseError';
+    this.raw = raw;
+    this.where = where;
+  }
+}
+
+const AMOUNT_BODY = /^(\d{1,3}(?:,\d{3})+|\d+)?(?:\.(\d{1,2}))?$/;
+
 /**
  * Parses a decimal monetary string into exact signed integer cents using pure string/integer math.
- * Supports leading +/-, accounting parentheses `(12.34)`, currency symbols (`$`, `USD`, etc.),
- * thousands separators in CSV mode (`1,234.56`), and OFX comma decimals (`-42,50`).
+ *
+ * Accepted grammar (no locale guessing, no rounding):
+ *   [sign | parentheses] digits-with-optional-thousands-commas [ "." 1-2 decimals ]
+ * where sign is a single leading `+` or `-`, parentheses mean negative (`(12.34)`), and the two
+ * are mutually exclusive. A single leading `$` after the sign is tolerated. Anything else
+ * (decimal commas, misplaced thousands commas, 3+ decimals, ...) throws ParseError naming the
+ * raw value and `where` (e.g. "row 3" / "line 41").
  */
-export function parseAmountToCents(
-  raw: string,
-  mode: 'ofx' | 'csv' = 'csv'
-): number {
+export function parseAmountToCents(raw: string, where?: string): number {
+  const fail = (why: string): never => {
+    throw new ParseError(
+      `Invalid monetary amount "${raw}"${where ? ` at ${where}` : ''}: ${why}`,
+      raw,
+      where
+    );
+  };
+
   let s = raw.trim();
-  if (s === '') {
-    throw new Error('Invalid empty monetary amount');
-  }
+  if (s === '') fail('empty amount');
 
-  let sign = 1;
-
-  // Accounting parentheses: (12.34) or ($12.34)
-  if (s.startsWith('(') && s.endsWith(')')) {
-    sign = -1;
+  let negative = false;
+  let hasParens = false;
+  if (s.startsWith('(') || s.endsWith(')')) {
+    if (!(s.startsWith('(') && s.endsWith(')'))) fail('unbalanced parentheses');
+    hasParens = true;
+    negative = true;
     s = s.slice(1, -1).trim();
   }
 
-  // Strip common currency prefixes/codes and spaces
-  s = s.replace(/^(?:USD|CAD|EUR|GBP|AUD|\$|€|£)\s*/i, '').trim();
-
-  // Leading or trailing +/- sign
-  if (s.startsWith('-')) {
-    sign *= -1;
+  if (s.startsWith('-') || s.startsWith('+')) {
+    if (hasParens) fail('parentheses combined with a sign');
+    negative = s.startsWith('-');
     s = s.slice(1).trim();
-  } else if (s.startsWith('+')) {
-    s = s.slice(1).trim();
-  } else if (s.endsWith('-')) {
-    sign *= -1;
-    s = s.slice(0, -1).trim();
-  } else if (s.endsWith('+')) {
-    s = s.slice(0, -1).trim();
   }
+  if (s.startsWith('$')) s = s.slice(1).trim();
 
-  // Strip currency symbol if it appeared after the sign, e.g. "-$42.50"
-  s = s.replace(/^(?:USD|CAD|EUR|GBP|AUD|\$|€|£)\s*/i, '').trim();
-
-  if (s === '') {
-    throw new Error(`Invalid monetary amount: "${raw}"`);
+  const m = AMOUNT_BODY.exec(s);
+  if (!m || s === '' || s === '.') {
+    fail(/\.\d{3,}/.test(s) ? 'more than 2 decimal places' : 'unrecognized number format');
   }
+  const whole = (m![1] ?? '').replace(/,/g, '') || '0';
+  const frac = ((m![2] ?? '') + '00').slice(0, 2);
+  if (m![1] === undefined && m![2] === undefined) fail('no digits');
 
-  // Handle commas:
-  // - If '.' is present, commas are thousands separators ("1,234.56" -> "1234.56")
-  // - If no '.' is present:
-  //   - In OFX mode, a single comma with 1-2 trailing digits is a decimal separator ("42,50" -> "42.50")
-  //   - In CSV mode, commas matching thousands grouping ("1,234" or "1,234,567") are stripped
-  if (s.includes('.')) {
-    s = s.replace(/,/g, '');
-  } else if (s.includes(',')) {
-    if (mode === 'ofx' && /^\d*,\d{1,2}$/.test(s)) {
-      s = s.replace(',', '.');
-    } else if (/^\d{1,3}(?:,\d{3})+$/.test(s)) {
-      s = s.replace(/,/g, '');
-    } else {
-      throw new Error(`Ambiguous or invalid comma in monetary amount: "${raw}"`);
-    }
-  }
+  const magnitude = Number.parseInt(whole, 10) * 100 + Number.parseInt(frac, 10);
+  if (!Number.isSafeInteger(magnitude)) fail('exceeds safe integer range');
 
-  const match = /^(\d*)(?:\.(\d*))?$/.exec(s);
-  if (!match || (match[1] === '' && (!match[2] || match[2] === ''))) {
-    throw new Error(`Invalid monetary amount: "${raw}"`);
-  }
-
-  const wholePart = match[1] || '0';
-  const fracRaw = match[2] || '';
-
-  const paddedFrac = (fracRaw + '00').slice(0, 2);
-  const extraFrac = fracRaw.slice(2);
-
-  const wholeInt = Number.parseInt(wholePart, 10);
-  const fracInt = Number.parseInt(paddedFrac, 10);
-
-  let magnitude = wholeInt * 100 + fracInt;
-  if (extraFrac.length > 0 && extraFrac[0]! >= '5') {
-    magnitude += 1;
-  }
-
-  if (!Number.isSafeInteger(magnitude)) {
-    throw new Error(`Monetary amount exceeds safe integer range: "${raw}"`);
-  }
-
-  if (magnitude === 0) {
-    return 0;
-  }
-  return sign * magnitude;
+  return magnitude === 0 ? 0 : negative ? -magnitude : magnitude;
 }
 
 export function isLeapYear(year: number): boolean {

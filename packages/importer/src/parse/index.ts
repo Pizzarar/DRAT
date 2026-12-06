@@ -42,8 +42,7 @@ export function parseStatement(
     if (options.accountId !== undefined) {
       ofxOpts.accountId = options.accountId;
     }
-    const statement = parseOfx(input, ofxOpts);
-    return { kind: 'parsed', statement };
+    return { kind: 'parsed', statements: parseOfx(input, ofxOpts) };
   }
 
   const csvOpts: { accountId?: string; profiles?: readonly import('../types.js').CsvProfile[] } = {};
@@ -70,4 +69,4 @@ export {
   normalizeHeaderCell,
   parseCsvDate,
 } from './profiles.js';
-export { parseAmountToCents } from './money.js';
+export { ParseError, parseAmountToCents } from './money.js';
