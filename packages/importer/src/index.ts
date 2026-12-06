@@ -66,6 +66,24 @@ export {
 
 export type { ParseCsvOptions, ParseOfxOptions } from './parse/index.js';
 
+export {
+  normalizeMerchant,
+  type NormalizedMerchant,
+} from './merchant.js';
+
+export {
+  DEFAULT_RULES,
+  categoryOf,
+  confirmCategory,
+  type CategorizableTxn,
+  type CategorizeContext,
+  type CategoryOverride,
+  type ConfirmCategoryOptions,
+  type ConfirmCategoryResult,
+  type DefaultRule,
+  type LearnedRule,
+} from './categorize.js';
+
 export { findTransfers, MAX_TRANSFER_GAP_DAYS } from './transfers.js';
 export type { DetectAccount, DetectTxn, TransferKind, TransferPair } from './transfers.js';
 export { detectRecurring, seriesId, fnv1a, AMOUNT_TOLERANCE } from './detect.js';
