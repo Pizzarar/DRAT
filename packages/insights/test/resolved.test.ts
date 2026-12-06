@@ -36,11 +36,11 @@ describe('fixture ledger contract', () => {
   it('every public output satisfies the Resolved contract and the demo scenarios are present', async () => {
     const { buildFixtureLedger, FIXTURE_MONTH, FIXTURE_MONTHS, FIXTURE_TODAY } = await import('../src/fixtures');
     const { detectRecurring } = await import('@clearpath/importer');
-    const { toDetectTxns, transferTxnIds } = await import('../src/adapt');
+    const { toDetectTxns, transferTxnIds, withDisplayMerchants } = await import('../src/adapt');
     const { reviewSubscriptions } = await import('../src/subscriptions');
     const t = buildFixtureLedger();
     const caps = [{ categoryId: 'groceries', capCents: 40000, factId: 'f-g' }];
-    const series = detectRecurring(toDetectTxns(t), { asOf: FIXTURE_TODAY, excludeTxnIds: transferTxnIds(t) });
+    const series = withDisplayMerchants(detectRecurring(toDetectTxns(t), { asOf: FIXTURE_TODAY, excludeTxnIds: transferTxnIds(t) }), t);
     const reviews = reviewSubscriptions(series, FIXTURE_TODAY);
     let n = 0;
     n += assertResolvedContract(spendByCategory(t, FIXTURE_MONTH));
@@ -52,9 +52,9 @@ describe('fixture ledger contract', () => {
     expect(n).toBeGreaterThan(100);
     expect(buildFixtureLedger()).toEqual(t); // deterministic
     expect(reviews.find((r) => r.merchant === 'Streamy')!.priceHike).toBeDefined();
-    expect(reviews.find((r) => r.merchant === 'Cloudbox')!.missed).toBeDefined();
-    expect(reviews.find((r) => r.merchant === 'Primeship')!.cadence).toBe('yearly');
-    expect(reviews.find((r) => r.merchant === 'Safehome Insurance')!.cadence).toBe('quarterly');
+    expect(reviews.find((r) => r.merchant === 'CloudBox')!.missed).toBeDefined();
+    expect(reviews.find((r) => r.merchant === 'PrimeShip')!.cadence).toBe('yearly');
+    expect(reviews.find((r) => r.merchant === 'SafeHome Insurance')!.cadence).toBe('quarterly');
     expect(series.find((s) => s.merchant === 'Acme Payroll')!.cadence).toBe('biweekly');
     expect(overspendFlags(t, FIXTURE_MONTH).map((f) => f.categoryId)).toContain('dining');
   });

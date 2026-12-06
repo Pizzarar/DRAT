@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { toDetectTxns, transferTxnIds } from '../src/adapt';
+import { detectRecurring } from '@clearpath/importer';
+import { toDetectTxns, transferTxnIds, withDisplayMerchants } from '../src/adapt';
 import { tx } from './helpers';
 
 describe('adapt', () => {
@@ -19,5 +20,27 @@ describe('adapt', () => {
     const a = tx('2026-01-05', -100, 'A', null, true);
     const b = tx('2026-01-05', -100, 'B', null);
     expect([...transferTxnIds([a, b])]).toEqual([a.id]);
+  });
+
+  describe('withDisplayMerchants', () => {
+    const txns = ['2026-08-05', '2026-09-05', '2026-10-05'].map((d) => tx(d, -999, 'CloudBox', 'subs'));
+    const series = detectRecurring(toDetectTxns(txns), { asOf: '2026-10-06' });
+    it('keeps the original merchant casing', () => {
+      expect(series[0]!.merchant).toBe('Cloudbox');
+      expect(withDisplayMerchants(series, txns)[0]!.merchant).toBe('CloudBox');
+    });
+    it('uses the most recent charge', () => {
+      const renamed = txns.map((t, i) => (i === 2 ? { ...t, merchant: 'CloudBox Pro' } : t));
+      expect(withDisplayMerchants(series, renamed)[0]!.merchant).toBe('CloudBox Pro');
+    });
+    it('falls back to the series merchant when the txn is missing', () => {
+      expect(withDisplayMerchants(series, [])[0]!.merchant).toBe('Cloudbox');
+    });
+    it('does not mutate the input', () => {
+      const copy = JSON.parse(JSON.stringify(series));
+      const out = withDisplayMerchants(series, txns);
+      expect(series).toEqual(copy);
+      expect(out[0]).not.toBe(series[0]);
+    });
   });
 });
