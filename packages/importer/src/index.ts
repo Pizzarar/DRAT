@@ -64,3 +64,21 @@ export {
 } from './parse/index.js';
 
 export type { ParseCsvOptions, ParseOfxOptions } from './parse/index.js';
+
+export {
+  normalizeMerchant,
+  type NormalizedMerchant,
+} from './merchant.js';
+
+export {
+  DEFAULT_RULES,
+  categoryOf,
+  confirmCategory,
+  type CategorizableTxn,
+  type CategorizeContext,
+  type CategoryOverride,
+  type ConfirmCategoryOptions,
+  type ConfirmCategoryResult,
+  type DefaultRule,
+  type LearnedRule,
+} from './categorize.js';

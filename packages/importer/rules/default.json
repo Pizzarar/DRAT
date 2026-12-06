@@ -1,0 +1,152 @@
+[
+  {
+    "id": "transfer-bank",
+    "pattern": "\\b(?:online\\s+)?transfer\\s+(?:to|from)\\b|\\b(?:ach|wire|internal)\\s+transfer\\b",
+    "categoryId": "transfer"
+  },
+  {
+    "id": "transfer-p2p",
+    "pattern": "\\b(?:zelle|venmo|cash\\s+app)\\b",
+    "categoryId": "transfer"
+  },
+  {
+    "id": "debt-payment-thank-you",
+    "pattern": "\\b(?:online\\s+)?payment(?:,|\\s+-\\s+|\\s+)?\\s*thank\\s+you\\b",
+    "categoryId": "debt_payment"
+  },
+  {
+    "id": "debt-payment-card-loan",
+    "pattern": "\\bpayment\\s+to\\b.*\\b(?:visa|mastercard|amex|discover|card|credit)\\b|\\b(?:credit\\s+card|loan|mortgage)\\s+(?:payment|pmt)\\b",
+    "categoryId": "debt_payment"
+  },
+  {
+    "id": "income-payroll",
+    "pattern": "\\b(?:payroll|direct\\s+dep(?:osit)?|salary|wages|paycheck)\\b",
+    "categoryId": "income"
+  },
+  {
+    "id": "income-interest",
+    "pattern": "\\b(?:interest\\s+paid|interest\\s+earned|savings\\s+interest|dividend)\\b",
+    "categoryId": "income"
+  },
+  {
+    "id": "fees-bank",
+    "pattern": "\\b(?:atm|overdraft|nsf|wire|late|foreign\\s+transaction|monthly\\s+maintenance|service)\\s+fee\\b",
+    "categoryId": "fees"
+  },
+  {
+    "id": "fees-tax-prep",
+    "pattern": "\\b(?:tax\\s+prep|turbotax|h&r\\s+block|jackson\\s+hewitt|cpa\\s+fee)\\b",
+    "categoryId": "fees"
+  },
+  {
+    "id": "rent-housing",
+    "pattern": "\\b(?:rent|apartments?|leasing|property\\s+m(?:gmt|anagement)|landlord|hoa\\s+dues?)\\b",
+    "categoryId": "rent"
+  },
+  {
+    "id": "insurance-general",
+    "pattern": "\\b(?:insurance|geico|progressive|state\\s+farm|allstate|usaa|liberty\\s+mutual|nationwide)\\b",
+    "categoryId": "insurance"
+  },
+  {
+    "id": "utilities-electric-gas",
+    "pattern": "\\b(?:electric|power\\s+co|energy|natural\\s+gas|gas\\s+co|utility)\\b",
+    "categoryId": "utilities"
+  },
+  {
+    "id": "utilities-water-waste",
+    "pattern": "\\b(?:water\\s*&\\s*sewer|water\\s+util|municipal\\s+water|sewer|sanitation|waste\\s+m(?:gmt|anagement)|trash)\\b",
+    "categoryId": "utilities"
+  },
+  {
+    "id": "phone-internet-isp",
+    "pattern": "\\b(?:internet|broadband|fiber|comcast|xfinity|spectrum|cox\\s+comm)\\b",
+    "categoryId": "phone_internet"
+  },
+  {
+    "id": "phone-internet-wireless",
+    "pattern": "\\b(?:wireless|mobile|cellular|telecom|verizon|at&t|t-mobile|mint\\s+mobile|google\\s+fi)\\b",
+    "categoryId": "phone_internet"
+  },
+  {
+    "id": "fuel-stations",
+    "pattern": "\\b(?:fuel|gas\\s+station|petrol|shell|chevron|exxon|mobil|arco|valero|sunoco|texaco|speedway|marathon|citgo|supercharger|chargepoint|evgo)\\b",
+    "categoryId": "fuel"
+  },
+  {
+    "id": "transport-transit",
+    "pattern": "\\b(?:transit|metro|subway|bus\\s+pass|commuter\\s+rail|amtrak|uber|lyft|taxi|parking|toll|ezpass|fastrak|clipper|orca)\\b",
+    "categoryId": "transport"
+  },
+  {
+    "id": "groceries-markets",
+    "pattern": "\\b(?:grocer(?:y|ies)?|supermarket|market|foods|whole\\s+foods|trader\\s+joe|kroger|safeway|albertsons|publix|wegmans|aldi|lidl|sprouts|h-e-b|meijer|food\\s+lion|csa\\s+box|farm\\s+share|butcher)\\b",
+    "categoryId": "groceries"
+  },
+  {
+    "id": "dining-coffee-cafe",
+    "pattern": "\\b(?:cafe|coffee|espresso|roasters?|starbucks|dunkin|peet'?s|bakery)\\b",
+    "categoryId": "dining"
+  },
+  {
+    "id": "dining-restaurants",
+    "pattern": "\\b(?:pizza|pizzeria|taco|taqueria|burger|sushi|ramen|noodle|bistro|grill|tavern|pub|brewery|diner|kitchen|restaurant|steakhouse|seafood|bbq|deli|sandwich|chipotle|panera|mcdonald|wendy|chick-fil-a)\\b",
+    "categoryId": "dining"
+  },
+  {
+    "id": "health-pharmacy",
+    "pattern": "\\b(?:pharmacy|drugstore|cvs|walgreens|rite\\s+aid)\\b",
+    "categoryId": "health"
+  },
+  {
+    "id": "health-medical-dental",
+    "pattern": "\\b(?:dental|dentist|orthodont|medical|clinic|hospital|urgent\\s+care|doctor|physician|optometr|therapy|chiropract)\\b",
+    "categoryId": "health"
+  },
+  {
+    "id": "health-fitness",
+    "pattern": "\\b(?:fitness|gym|ymca|planet\\s+fitness|equinox|peloton|crossfit|yoga|pilates)\\b",
+    "categoryId": "health"
+  },
+  {
+    "id": "entertainment-cinema-music",
+    "pattern": "\\b(?:cinema|cinemas|movie|theater|theatre|amc|regal|music|spotify|pandora|tidal|concert|ticketmaster|stubhub|live\\s+nation|bowling|arcade|museum|zoo)\\b",
+    "categoryId": "entertainment"
+  },
+  {
+    "id": "entertainment-streaming-games",
+    "pattern": "\\b(?:netflix|hulu|disney\\+|peacock|paramount|stream|game|gaming|steam|playstation|xbox|nintendo)|flix\\b",
+    "categoryId": "entertainment"
+  },
+  {
+    "id": "subscriptions-cloud-saas",
+    "pattern": "\\b(?:cloud|storage|icloud|dropbox|google\\s+one|onedrive|backblaze|github|adobe|microsoft\\s+365|openai|chatgpt|anthropic|notion|1password|bitwarden|vpn|membership|subscription)\\b",
+    "categoryId": "subscriptions"
+  },
+  {
+    "id": "subscriptions-news",
+    "pattern": "\\b(?:news|substack|patreon|audible|kindle)\\b",
+    "categoryId": "subscriptions"
+  },
+  {
+    "id": "shopping-home-hardware",
+    "pattern": "\\b(?:hardware|home\\s+depot|lowe'?s|ace\\s+hardware|furniture|ikea|wayfair|west\\s+elm|crate\\s*&\\s*barrel)\\b",
+    "categoryId": "shopping"
+  },
+  {
+    "id": "shopping-books-apparel",
+    "pattern": "\\b(?:books?|bookstore|barnes\\s*&\\s*noble|apparel|clothing|clothier|outfitters|shoes|footwear|boutique)\\b",
+    "categoryId": "shopping"
+  },
+  {
+    "id": "shopping-general-retail",
+    "pattern": "\\b(?:target|amazon|costco|walmart|kmart|petsmart|best\\s+buy|nordstrom|macy'?s|department\\s+store)\\b|(?:^|[^s])mart\\b",
+    "categoryId": "shopping"
+  },
+  {
+    "id": "travel-air-lodging",
+    "pattern": "\\b(?:airlines?|airways|air|delta|united|southwest|jetblue|hotel|motel|resort|airbnb|vrbo|marriott|hilton|hyatt|expedia|hertz|enterprise|avis)\\b",
+    "categoryId": "travel"
+  }
+]

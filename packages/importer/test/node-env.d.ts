@@ -11,6 +11,10 @@ declare class TextDecoder {
   decode(input?: Uint8Array): string;
 }
 
+declare const console: {
+  log(...args: unknown[]): void;
+};
+
 declare module 'node:fs' {
   export function existsSync(path: string): boolean;
   export function readdirSync(path: string): string[];
