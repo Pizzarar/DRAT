@@ -5,6 +5,8 @@ import type { Resolved } from '@clearpath/contract';
 import { monthlySeries, spendByCategory, topMerchants } from './rollups';
 import { reviewSubscriptions } from './subscriptions';
 
+declare const console: { log(...data: unknown[]): void };
+
 const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
 const pad = (s: string, n: number) => s.padEnd(n);
 const show = (r: Resolved<number>) => `${usd(r.value)} [${r.source}]`;

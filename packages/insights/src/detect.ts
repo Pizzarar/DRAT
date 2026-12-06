@@ -1,8 +1,8 @@
-// WORKAROUND (SI-ADAPT): minimal fallback until @import's recurring detection lands; delete then.
+// WORKAROUND (SI-ADAPT-3): minimal fallback until @import block E detector lands; will be deleted in SI-ADAPT-3.
 // Merchant "normalization" here is only lowercase+trim; real normalization belongs to @import.
 import { byDateId } from './compare';
 import { addCalendarMonths, addDays, daysBetween } from './dates';
-import type { Cadence, RecurringSeries, SeriesCharge } from './recurring-contract';
+import type { Cadence, RecurringSeries, SeriesCharge } from '@clearpath/importer';
 import type { InsightTxn } from './types';
 
 export const CADENCES: Cadence[] = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'];
