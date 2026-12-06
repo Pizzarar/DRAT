@@ -252,6 +252,68 @@ describe('mutations', () => {
     expect(g.projectedDate.range).toBeUndefined();
     expect(res.totalSaved.value).toBe(840_000 + 95_000);
   });
+
+  it('setCardFact sets user source + fact refs and recomputes debt plan and home on next read', async () => {
+    const c = createMockRpc();
+    const cardsBefore = await c.getCards();
+    const ridgeBefore = cardsBefore.find((x) => x.id === 'ridge')!;
+    expect(ridgeBefore.apr.source).toBe('assumed');
+    expect(ridgeBefore.apr.range).toEqual({ lo: 1599, hi: 2299 });
+
+    const planBefore = await c.getDebtPlan({ goal: 'least-interest' });
+
+    // Update Ridge APR and minimum payment
+    await c.setCardFact('ridge', { aprBps: 2799, minPaymentCents: 4_000 });
+    const cardsAfter = await c.getCards();
+    const ridgeAfter = cardsAfter.find((x) => x.id === 'ridge')!;
+    expect(ridgeAfter.apr.value).toBe(2799);
+    expect(ridgeAfter.apr.source).toBe('user');
+    expect(ridgeAfter.apr.range).toBeUndefined();
+    expect(ridgeAfter.apr.from?.[0].kind).toBe('fact');
+    expect(ridgeAfter.minPayment.value).toBe(4_000);
+    expect(ridgeAfter.minPayment.source).toBe('user');
+    expect(ridgeAfter.minPayment.from?.[0].kind).toBe('fact');
+
+    // Provenance resolves cleanly via sources.describe
+    const described = await c.sources.describe({
+      refs: [ridgeAfter.apr.from![0], ridgeAfter.minPayment.from![0]],
+    });
+    for (const val of Object.values(described)) {
+      expect(val).toMatch(/^You entered:/);
+      expect(val).not.toMatch(/missing/);
+    }
+
+    // Recomputes plan + home on next read
+    const planAfter = await c.getDebtPlan({ goal: 'least-interest' });
+    expect(planAfter.totalInterest.value).not.toBe(planBefore.totalInterest.value);
+    // With 27.99% APR, Ridge outranks Summit (21.99%) right behind promo card Hearth
+    expect(planAfter.debts.find((d) => d.debtId === 'ridge')!.order).toBe(2);
+
+    const homeAfter = await c.getHome();
+    expect(homeAfter.payHere.find((p) => p.debtId === 'ridge')!.amount.value).toBe(4_000);
+
+    // Update Hearth promoEndsOn earlier so promo cliff flips to hit
+    await c.setCardFact('hearth', { promoEndsOn: '2027-01-06' });
+    const hearthAfter = (await c.getCards()).find((x) => x.id === 'hearth')!;
+    expect(hearthAfter.promo!.endsOn.value).toBe('2027-01-06');
+    expect(hearthAfter.promo!.endsOn.source).toBe('user');
+    expect(hearthAfter.promo!.endsOn.from?.[0].kind).toBe('fact');
+    const cliffPlan = await c.getDebtPlan({ goal: 'least-interest' });
+    expect(cliffPlan.promoCliff!.endsOn.value).toBe('2027-01-06');
+    expect(cliffPlan.promoCliff!.hit).toBe(true);
+  });
+
+  it('setExtraBudgetFact replaces assumed extra budget with user fact and clears q-extra queue card', async () => {
+    const c = createMockRpc();
+    expect((await c.getHome()).queue.some((q) => q.id === 'q-extra')).toBe(true);
+    await c.setExtraBudgetFact(45_000);
+    const home = await c.getHome();
+    expect(home.queue.some((q) => q.id === 'q-extra')).toBe(false);
+    const plan = await c.getDebtPlan({ goal: 'least-interest' });
+    expect(plan.extraBudget.value).toBe(45_000);
+    expect(plan.extraBudget.source).toBe('user');
+    expect(plan.extraBudget.from?.[0].kind).toBe('fact');
+  });
 });
 
 describe('isolation + dates', () => {
@@ -300,7 +362,8 @@ describe('math reconciliation', () => {
     out.push(await c.updateGoal('emergency', { monthlyCents: 0 }));
     await c.setTxnCategory((await c.getTransactions(THIS_MONTH))[0].id, 'dining');
     await c.setCategoryRule({ merchant: 'Greenfield Market', categoryId: 'dining' });
-    out.push(await c.getSpending(), await c.getHome());
+    await c.setCardFact('ridge', { aprBps: 2350, minPaymentCents: 3_200 });
+    out.push(await c.getSpending(), await c.getHome(), await c.getDebtPlan({ goal: 'least-interest' }));
     return out;
   }
 
