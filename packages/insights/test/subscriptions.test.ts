@@ -56,7 +56,7 @@ describe('reviewSubscriptions', () => {
     expect(r!.priceHike!.pctBp.value).toBe(770);
     expect(r!.priceHike!.delta.source).toBe('derived');
     expect(r!.missed).toBeUndefined();
-    expect(r!.annualCost.value).toBe(1299 * 12);
+    expect(r!.annualCost.value).toBe(1399 * 12);
     assertResolvedContract(r);
   });
   it('no hike when under 5% or under $1', () => {
@@ -85,12 +85,15 @@ describe('reviewSubscriptions', () => {
     expect(r!.missed).toBeUndefined();
     expect(reviewSubscriptions(s, '2027-10-01')[0]!.missed).toBeDefined();
   });
-  it('annual cost is derived with per-charge statement leaves from txn ids', () => {
-    const s = series(['2026-08-05', '2026-09-05', '2026-10-05'], 999);
-    const [r] = reviewSubscriptions(s, '2026-10-06');
+  it('annual cost = latest charge x periods, derived from the latest statement leaf (after a hike too)', () => {
+    const s = series(['2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05'], [1299, 1299, 1299, 1399]);
+    expect(s[0]!.typicalAmountCents).toBe(-1299); // contract field stays the median
+    const [r] = reviewSubscriptions(s, '2026-11-06');
+    expect(r!.annualCost.value).toBe(1399 * 12);
     expect(r!.annualCost.source).toBe('derived');
-    const typical = r!.annualCost.math!.inputs[0] as { math: { inputs: { source: string; from: unknown[] }[] } };
-    expect(typical.math.inputs.every((i) => i.source === 'statement' && i.from.length === 1)).toBe(true);
+    expect(r!.annualCost.math!.formula).toBe('latest charge × 12 per year');
+    expect(r!.annualCost.math!.inputs).toEqual([r!.latest]);
+    expect(r!.latest.from).toEqual([{ kind: 'txn', id: s[0]!.charges[3]!.txnId }]);
   });
   it('skips income series and empty list', () => {
     expect(reviewSubscriptions([], '2026-11-01')).toEqual([]);

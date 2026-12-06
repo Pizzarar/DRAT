@@ -1,5 +1,4 @@
 import { addDays, daysBetween } from './dates';
-import { median } from './detect';
 import type { Cadence, RecurringSeries } from './recurring-contract';
 import { derived, statement, type Resolved } from './resolved';
 
@@ -61,8 +60,13 @@ export function reviewSubscriptions(series: RecurringSeries[], today: string): S
       };
     }
 
-    const typical = derived(Math.abs(s.typicalAmountCents || median(s.charges.map((c) => c.amountCents))), 'median charge', s.charges.slice(-25).map((c) => charge(c)), `${s.merchant} typical charge`);
-    review.annualCost = derived(typical.value * PERIODS_PER_YEAR[s.cadence], `typical charge x ${PERIODS_PER_YEAR[s.cadence]} ${s.cadence} periods per year`, [typical], `${s.merchant} annual cost`);
+    // Annual cost uses the current price (latest charge), not the median; typicalAmountCents stays the median.
+    review.annualCost = derived(
+      latest.value * PERIODS_PER_YEAR[s.cadence],
+      `latest charge × ${PERIODS_PER_YEAR[s.cadence]} per year`,
+      [latest],
+      `${s.merchant} annual cost`,
+    );
     out.push(review);
   }
   return out;
