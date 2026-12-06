@@ -14,6 +14,7 @@ export {
   type DerivedResolved,
   type Resolved,
   type ResolvedMath,
+  type ResolvedOptions,
   type ResolvedRange,
   type ResolvedSource,
   type StatedResolved,

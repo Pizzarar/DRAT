@@ -1,12 +1,16 @@
 # Clearpath Contract (`@clearpath/contract`)
 
-Shared, platform-free TypeScript types and helpers used across Clearpath (`app`, `@engine`, `@import`, `@spend-insights`, `@ux`). Zero runtime dependencies.
+Shared, platform-free TypeScript types and helpers used across Clearpath. Zero runtime dependencies.
 
-## Ownership & Change Policy
+## Ownership & Workspace Layout
 
-- **Owner:** Core (`@core-2`) owns `packages/contract` and `docs/CONTRACT.md`.
-- **Consumers:** Other lanes import contract types and helpers from `@clearpath/contract` instead of maintaining local copies.
-- **Changes:** Other lanes propose additions or changes to Core rather than editing `@clearpath/contract` unilaterally.
+- **Owner:** Core (`@core-2`) owns `packages/contract` and `docs/CONTRACT.md`. Other lanes import from `@clearpath/contract` and propose changes to Core rather than maintaining local copies.
+- **Workspaces (`pnpm-workspace.yaml`):** `packages/*` and `app`.
+  - `packages/contract` (`@clearpath/contract`) — shared contract types & helpers
+  - `packages/engine` — pure math engine (`@engine`)
+  - `packages/insights` — spending insights (`@spend-insights`)
+  - `packages/ui` — UX screens & components (`@ux`; covered directly by `packages/*`, no extra workspace glob needed)
+  - `app` — Tauri 2 desktop + Android shell (`@core-2`)
 
 ## `Resolved<T>`
 
@@ -17,6 +21,7 @@ type Resolved<T> =
   | {
       value: T;
       source: 'statement' | 'user' | 'assumed';
+      label?: string;
       range?: { lo: T; hi: T };
       from?: SourceRef[];
       math?: never;
@@ -24,6 +29,7 @@ type Resolved<T> =
   | {
       value: T;
       source: 'derived';
+      label?: string;
       range?: { lo: T; hi: T };
       from?: SourceRef[];
       math: { formula: string; inputs: Resolved<unknown>[] };
@@ -32,18 +38,21 @@ type Resolved<T> =
 
 ### Rules
 
-1. **`'derived'` MUST carry `math`** (`{ formula, inputs }`). Omitting `math` on `{ source: 'derived' }` is a compile-time error.
+1. **`'derived'` MUST carry `math`** (`{ formula, inputs }`, where `inputs` is `Resolved<unknown>[]`). Omitting `math` on `{ source: 'derived' }` is a compile-time error.
 2. **Non-derived variants (`'statement'`, `'user'`, `'assumed'`) forbid `math`** (`math?: never`).
 3. **`'statement'` and `'user'` SHOULD carry `from[]`** pointing to the underlying `SourceRef` records.
-4. **`range` is present only when uncertain** (`{ lo: T, hi: T }`), e.g. an assumed APR or estimated monthly figure so ask-ranking can test sensitivity at `lo`/`hi`.
-5. **Exact optional properties:** Omit `from` and `range` keys when absent rather than setting them to `undefined` (`exactOptionalPropertyTypes: true`).
+4. **`range` is present only when uncertain** (`{ lo: T, hi: T }`), e.g. an assumed APR so ask-ranking can test sensitivity at `lo`/`hi`.
+5. **`label` is optional on every variant** and names the **quantity** (e.g. `'APR'`, `'balance'`, `'monthly interest'`) for Show-the-math rendering — it is **not** a `SourceRef` display label.
+6. **Exact optional properties:** Omit `label`, `from`, and `range` keys when absent rather than setting them to `undefined` (`exactOptionalPropertyTypes: true`).
 
 ### Helpers & Guard
 
-- `stated<T>(value, from?, range?)` -> `StatedResolved<T>`
-- `userSet<T>(value, from?, range?)` -> `UserResolved<T>`
-- `assumed<T>(value, from?, range?)` / `assumed<T>(value, range, from?)` -> `AssumedResolved<T>`
-- `derived<T>(value, formula, inputs, range?, from?)` -> `DerivedResolved<T>`
+Every helper accepts optional fields either positionally or via an options object (`ResolvedOptions<T> = { label?, range?, from? }`):
+
+- `stated<T>(value, from?, range?, label?)` or `stated<T>(value, options)` -> `StatedResolved<T>`
+- `userSet<T>(value, from?, range?, label?)` or `userSet<T>(value, options)` -> `UserResolved<T>`
+- `assumed<T>(value, from?, range?, label?)`, `assumed<T>(value, range, from?, label?)`, or `assumed<T>(value, options)` -> `AssumedResolved<T>`
+- `derived<T>(value, formula, inputs, range?, label?, from?)` or `derived<T>(value, formula, inputs, options)` -> `DerivedResolved<T>`
 - `isDerived(resolved)` -> type guard narrowing `Resolved<T>` to `DerivedResolved<T>`
 
 ## `SourceRef`
@@ -63,11 +72,12 @@ interface SourceRef {
 }
 ```
 
-- **Additive-only rule:** New `SourceRefKind` literals may be added as schema milestones land (M1+), but existing kinds are **never renamed or removed** so persisted facts and sync payloads remain forward/backward compatible.
+- **Exact kinds:** `statement | txn | balance | account | override | fact` (changes are additive-only via Core; existing kinds are never renamed or removed).
+- **No `'user'` kind & no key form:** User-entered values are stored as `'fact'` rows (`{ kind: 'fact', id }`), and user corrections to derived values are `'override'` rows (`{ kind: 'override', id }`). There is **no** `'user'` `SourceRefKind` and no string key/slug form — `id` is always a UUIDv7 string.
 
 ## RPC Envelope
 
-Webview code talks to the Tauri Rust host exclusively through a single `rpc(method, params)` command using a uniform request/response envelope:
+Webview code talks to the Tauri Rust host exclusively through a single `rpc(method, params)` command:
 
 ```ts
 interface RpcRequest<TParams = unknown, TMethod extends string = string> {

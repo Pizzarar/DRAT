@@ -10,26 +10,36 @@ import {
   type SourceRef,
 } from '../src/index.js';
 
-// Positive type checks
-const validRef: SourceRef = {
+// Positive type checks (including quantity label on every Resolved variant)
+const validTxnRef: SourceRef = {
   kind: 'txn',
   id: '01939b9a-0000-7000-8000-000000000010',
 };
+const validFactRef: SourceRef = {
+  kind: 'fact',
+  id: '01939b9a-0000-7000-8000-000000000011',
+};
 
-const s: Resolved<number> = stated(100, [validRef]);
-const u: Resolved<number> = userSet(200);
-const a: Resolved<number> = assumed(300, { lo: 250, hi: 350 });
-const d: Resolved<number> = derived(600, 's + u + a', [s, u, a]);
+const s: Resolved<number> = stated(100, { label: 'balance', from: [validTxnRef] });
+const u: Resolved<number> = userSet(200, [validFactRef], undefined, 'budget');
+const a: Resolved<number> = assumed(300, {
+  label: 'APR',
+  range: { lo: 250, hi: 350 },
+});
+const d: Resolved<number> = derived(600, 's + u + a', [s, u, a], {
+  label: 'total',
+});
 
 function checkNarrowing(val: Resolved<number>): string {
+  const prefix = val.label !== undefined ? `${val.label}=` : '';
   if (isDerived(val)) {
-    return `${val.value}: ${val.math.formula} (${val.math.inputs.length})`;
+    return `${prefix}${val.value}: ${val.math.formula} (${val.math.inputs.length})`;
   }
   switch (val.source) {
     case 'statement':
     case 'user':
     case 'assumed':
-      return `${val.source}:${val.value}`;
+      return `${prefix}${val.source}:${val.value}`;
     default: {
       const exhaustive: never = val;
       return exhaustive;
@@ -88,13 +98,21 @@ const assumedWithMath: Resolved<number> = {
 };
 void assumedWithMath;
 
-// 3. unknown SourceRef kind
+// 3. unknown SourceRef kind ('receipt')
 const badSourceRef: SourceRef = {
   // @ts-expect-error — unknown SourceRef kind
   kind: 'receipt',
   id: '01939b9a-0000-7000-8000-000000000099',
 };
 void badSourceRef;
+
+// 3b. 'user' is NOT a valid SourceRef kind (user-entered values are 'fact' or 'override')
+const userKindSourceRef: SourceRef = {
+  // @ts-expect-error — no 'user' SourceRef kind; use 'fact' or 'override'
+  kind: 'user',
+  id: '01939b9a-0000-7000-8000-000000000098',
+};
+void userKindSourceRef;
 
 // 4. bad source string on Resolved<T>
 const badResolvedSource: Resolved<number> = {
