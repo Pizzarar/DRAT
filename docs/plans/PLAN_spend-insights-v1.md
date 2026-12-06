@@ -50,3 +50,7 @@ Categorizer rules, merchant normalization, import/parsing (@import); storage/sch
 
 ## Follow-ups
 - `SI-ADAPT`: adapter from Core facts + @import recurring series to `InsightTxn`/`RecurringSeries`; delete fallback detector.
+
+## SI-ADAPT split (2026-12-06, auto)
+- SI-ADAPT-1 (now): Core contract landed main 07a1117 (docs/CONTRACT.md). Join the pnpm workspace (root `packages/*` already covers it; drop package-local lockfile, use root pins pnpm 12.26.0 / typescript ^7.0.2 / vitest ^5.1.2), depend on `@clearpath/contract` (workspace:*), delete local resolved.ts/SourceRef mirror, import from the contract. Done-check: `pnpm -r --filter @clearpath/insights test` + typecheck + demo green from root. Root cause.
+- SI-ADAPT-2 (blocked): swap recurring-contract.ts for @import `packages/importer/src/types.ts` and delete fallback detector, when @import lands it.

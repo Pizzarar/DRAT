@@ -1,6 +1,6 @@
 {
   "laneId": "import",
-  "updatedAt": "2026-12-06T03:48:34.701Z",
+  "updatedAt": "2026-12-06T04:03:00.043Z",
   "units": [
     {
       "id": "IMPORT-STORE-SWAP",
@@ -34,11 +34,11 @@
     },
     {
       "id": "IMPORT-B",
-      "goal": "TS OFX/QFX + CSV profile parsers, types.ts contract",
+      "goal": "TS OFX/QFX + CSV profile parsers, types.ts contract. ON MERGE: send main hash to Buddy rn-ea297856d948 for SI-ADAPT (SI lead rn-25b5bd8cd30e)",
       "files": [
         "packages/importer"
       ],
-      "doneCheck": "cd packages/importer && npx tsc --noEmit && npx vitest run",
+      "doneCheck": "pnpm i && pnpm -F @clearpath/importer typecheck && pnpm -F @clearpath/importer test",
       "status": "running",
       "branch": "import-b-parse"
     },
@@ -50,7 +50,8 @@
         "packages/importer/package.json"
       ],
       "doneCheck": "",
-      "status": "blocked"
+      "status": "running",
+      "branch": "import-b-parse"
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { addDays, daysBetween } from './dates';
 import type { Cadence, RecurringSeries } from './recurring-contract';
-import { derived, statement, type Resolved } from './resolved';
+import { derived, stated, type Resolved } from '@clearpath/contract';
 
 export const GRACE_DAYS: Record<Cadence, number> = { weekly: 2, biweekly: 3, monthly: 5, quarterly: 10, yearly: 15 };
 export const PERIODS_PER_YEAR: Record<Cadence, number> = { weekly: 52, biweekly: 26, monthly: 12, quarterly: 4, yearly: 1 };
@@ -23,10 +23,8 @@ export interface SubscriptionReview {
   annualCost: Resolved<number>;
 }
 
-const charge = (c: RecurringSeries['charges'][number], label?: string): Resolved<number> => ({
-  ...statement(Math.abs(c.amountCents), [{ kind: 'txn', id: c.txnId }]),
-  ...(label ? { label } : {}),
-});
+const charge = (c: RecurringSeries['charges'][number], label?: string): Resolved<number> =>
+  stated(Math.abs(c.amountCents), { from: [{ kind: 'txn', id: c.txnId }], ...(label ? { label } : {}) });
 
 /** Review recurring outflow series (income is skipped). Pure; `today` is ISO. */
 export function reviewSubscriptions(series: RecurringSeries[], today: string): SubscriptionReview[] {
@@ -48,22 +46,22 @@ export function reviewSubscriptions(series: RecurringSeries[], today: string): S
       // previous === 0 (e.g. a trial month): the absolute >= $1 rule decides; no percentage is defined.
       if (d * 100 > previous.value * HIKE_PCT && d >= HIKE_MIN_CENTS) {
         review.priceHike = {
-          delta: derived(d, 'latest charge - previous charge', [latest, previous], `${s.merchant} price increase`),
+          delta: derived(d, 'latest charge - previous charge', [latest, previous], { label: `${s.merchant} price increase` }),
           ...(previous.value > 0
-            ? { pctBp: derived(Math.round((d * 10000) / previous.value), '(latest - previous) / previous, in basis points', [latest, previous], `${s.merchant} price increase (bp)`) }
+            ? { pctBp: derived(Math.round((d * 10000) / previous.value), '(latest - previous) / previous, in basis points', [latest, previous], { label: `${s.merchant} price increase (bp)` }) }
             : {}),
         };
       }
     }
 
     const nextExpected = derived(s.nextExpectedDate, `last charge date + 1 ${s.cadence} period`, [
-      statement(last.date, [{ kind: 'txn', id: last.txnId }]),
-    ], `${s.merchant} next expected charge`);
+      stated(last.date, [{ kind: 'txn', id: last.txnId }]),
+    ], { label: `${s.merchant} next expected charge` });
     const lateBy = daysBetween(s.nextExpectedDate, today);
     if (today > addDays(s.nextExpectedDate, GRACE_DAYS[s.cadence])) {
       review.missed = {
         nextExpected,
-        daysLate: derived(lateBy, `today - next expected date (grace ${GRACE_DAYS[s.cadence]}d exceeded)`, [nextExpected], `${s.merchant} days overdue`),
+        daysLate: derived(lateBy, `today - next expected date (grace ${GRACE_DAYS[s.cadence]}d exceeded)`, [nextExpected], { label: `${s.merchant} days overdue` }),
       };
     }
 
@@ -72,7 +70,7 @@ export function reviewSubscriptions(series: RecurringSeries[], today: string): S
       latest.value * PERIODS_PER_YEAR[s.cadence],
       `latest charge × ${PERIODS_PER_YEAR[s.cadence]} per year`,
       [latest],
-      `${s.merchant} annual cost`,
+      { label: `${s.merchant} annual cost` },
     );
     out.push(review);
   }

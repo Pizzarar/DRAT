@@ -5,7 +5,7 @@
 ## Who's here
 - Brainstorm: Engine
 - Lead: Engine Lead · M3 math core
-- Workers: 0
+- Workers: 2
 
 ## Done when
 - E1–E7 of `docs/PLAN_ENGINE_M3.md` merged to main with reviewer PASS, and `npm run demo -- fixtures/promo-cliff.json` (in packages/engine) prints the ledger, the strategy comparison and the asks.
@@ -20,7 +20,9 @@
 
 ## Open
 - (none blocking) RPC wrapping is owned by `@core-2`.
-- Swap the local Resolved<T> for `@clearpath/contract` when Core pings with the hash. Core owns the pnpm root; E1 touches packages/engine only.
+- (in flight as E1b) Core published @clearpath/contract at 07a1117; Engine swaps to it.
 
 ## In flight
-- Plan handed to the Engine lead (see `vs who lead --lane engine`).
+- Lead rn-181600111243. E1–E3 PASS (Gemini 0/1/2), merged to main cc07b34. E4–E5 in progress, carrying the review's 1 Medium (stale payoffMonth after a new charge) + 2 Lows.
+- Note: vitest 5 (pnpm 12 blocks esbuild without Core's root); revisit when Core B0 lands.
+- E1–E3 PASS (Review 0/1/2 d07416a) → merged to main cc07b34. Next: E4–E5.

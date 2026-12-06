@@ -1,4 +1,4 @@
-import { derived, user, type Resolved } from './resolved';
+import { derived, userSet, type Resolved } from '@clearpath/contract';
 import { priorMonths, spendByCategory } from './rollups';
 import type { InsightTxn, Month } from './types';
 
@@ -41,7 +41,7 @@ export function overspendFlags(txns: InsightTxn[], month: Month, caps: CategoryC
 
     const hist = prior.map((p) => ({
       month: p.month,
-      total: p.categories.find((x) => x.categoryId === c.categoryId)?.total ?? derived(0, `no ${c.categoryId} spend in ${p.month}`, [], `${c.categoryId} spend ${p.month}`),
+      total: p.categories.find((x) => x.categoryId === c.categoryId)?.total ?? derived(0, `no ${c.categoryId} spend in ${p.month}`, [], { label: `${c.categoryId} spend ${p.month}` }),
     }));
     if (hist.some((h) => h.total.value > 0)) {
       const med = median3(hist.map((h) => h.total.value));
@@ -49,16 +49,16 @@ export function overspendFlags(txns: InsightTxn[], month: Month, caps: CategoryC
       if (c.total.value * OVERSPEND_RATIO_DEN > med * OVERSPEND_RATIO_NUM && delta >= MIN_DELTA_CENTS) {
         reasons.push('median');
         flag.priorMonths = hist;
-        flag.median = derived(med, 'median of the 3 prior full months', hist.map((h) => h.total), `Median prior 3 months (${c.categoryId})`);
-        flag.delta = derived(delta, 'this month - median', [c.total, flag.median], `Over median (${c.categoryId})`);
+        flag.median = derived(med, 'median of the 3 prior full months', hist.map((h) => h.total), { label: `Median prior 3 months (${c.categoryId})` });
+        flag.delta = derived(delta, 'this month - median', [c.total, flag.median], { label: `Over median (${c.categoryId})` });
       }
     }
 
     const capIn = caps.find((x) => x.categoryId === c.categoryId);
     if (capIn && c.total.value > capIn.capCents) {
       reasons.push('cap');
-      flag.cap = user(capIn.capCents, [{ kind: 'fact', id: capIn.factId }], `Cap: ${c.categoryId}`);
-      flag.overCap = derived(c.total.value - capIn.capCents, 'this month - cap', [c.total, flag.cap], `Over cap (${c.categoryId})`);
+      flag.cap = userSet(capIn.capCents, { from: [{ kind: 'fact', id: capIn.factId }], label: `Cap: ${c.categoryId}` });
+      flag.overCap = derived(c.total.value - capIn.capCents, 'this month - cap', [c.total, flag.cap], { label: `Over cap (${c.categoryId})` });
     }
     if (reasons.length) flags.push(flag);
   }

@@ -1,0 +1,17 @@
+# Clearpath repo is PUBLIC: never commit real statements or databases.
+# Only synthetic fixtures (fixtures/**) may be statement-like files.
+*.db
+*.ofx
+*.qfx
+*.csv
+*.pdf
+!fixtures/**
+
+node_modules/
+dist/
+*.tsbuildinfo
+.vitest/
+coverage/
+__pycache__/
+.venv/
+.pytest_cache/

@@ -5,26 +5,22 @@
 ## Who's here
 - Brainstorm: UX
 - Lead: UX Lead · M4 screens
-- Workers: 2
+- Workers: 0
 
 ## Done when
 - Clearpath Svelte UI ships onboarding + the main tabs + "Show the math" on every number, reading Core's RPC contract, usable on PC and reusable as the phone viewer.
 
 ## Decided
-- (inherited from hub `drat.md`) Svelte/TS UI. 2026-12-06 hub stack change: shell = Tauri 2 (Windows + Android APK); phone is FULL-function (owner: "i would want full mobile funtioanlity", "android"). Calculator not advice: user picks goal, app shows math.
-- 2026-12-06 (auto, crunch): tabs = Home / Spending / Debts / Goals; every number via `<Num>` + Show-the-math popover (formula, inputs, source badges; "assumed" gets fix-this link).
-- 2026-12-06 (auto): light onboarding (passphrase + recovery key + import -> Home); "still using this card?" = Home queue cards, no wizard.
-- 2026-12-06 (auto): @ux owns all screens; @engine/@spend-insights/@money-plan own data+math. Narrow-first layout.
-- 2026-12-06 (auto): M4 built on mock RPC + fixtures in `ui/` (Svelte5/TS/Vite). Swap to Core contract = task UX-RPC-SWAP (blocked on @core-2).
-- 2026-12-06 (auto): @spend-insights agreed split + adopted Resolved<T>. Categorize/recurring detection = @import; rollups/top merchants/overspend/sub review = @spend-insights (`packages/insights`, plan docs/plans/PLAN_spend-insights-v1.md). Spending fixtures mirror those outputs (steer sent to lead).
-
-- 2026-12-06 (auto): phone full-function in M4: import action, actionable queue cards, Debts what-ifs, category fix + 'Always for <merchant>?' prompt (Overlord: @ux owns screen, @import owns rule). 390px done-check covers all four.
-- 2026-12-06 Overlord ruling: one shared `Resolved<T>` {value, source, range?, from?: SourceRef[], math?} owned by Core's contract; 'derived' MUST have math. UX defines it locally with that exact shape until Core publishes (UX-RPC-SWAP).
-- 2026-12-06 Core agreed: optional `label?: string` on Resolved<T> (inputs stay Resolved[]); UI lives at `packages/ui/` for Core's pnpm glob. Core pings hash when B0 merges -> UX-RPC-SWAP.
-- 2026-12-06: SourceRef = Core's {kind,id}, kinds statement|txn|balance|account|override|fact (no 'user'; user inputs = fact). Provenance labels via RPC `sources.describe` {refs} -> Record<'kind:id',string>, missing -> '<kind> (missing)'; Core ships it in M1, UX mocks it under that name. User-typed values = fact; replacing a derived value = override.
+- Plan: `docs/PLAN_UX_M4.md` (binding). Crunch mode ON: act on lean, log `(auto)` decisions; stop only for deletes/releases/money/outward.
+- Stack (hub): Svelte5/TS/Vite UI at `packages/ui` (@clearpath/ui); shell = Tauri 2 (Windows + Android APK, @core-2). Phone is FULL-function (owner: "i would want full mobile funtioanlity", "android"). Calculator not advice.
+- Tabs Home / Spending / Debts / Goals. Every number via `<Num>` + Show-the-math popover (formula, tappable inputs, source badges, from[] provenance, range "lo to hi"; "assumed" gets fix-this). Show-the-math must reconcile (inputs add up to value).
+- Light onboarding: passphrase + recovery key + import -> Home; "still using this card?" = Home queue cards. Import reachable any time (`<input type=file>`). 390px must do import, queue card action, Debts what-if (goal/extra payment/pay-first), category fix + "Always for <merchant>?". Targets >= 44px, no hover-only.
+- Ownership: @ux = all screens. @import = categorizer, recurring detection, category rules. @spend-insights = rollups/top merchants/overspend/sub review (Spending fixtures mirror PLAN_spend-insights-v1.md:27-31). @engine/@money-plan = payoff math. All via Core RPC.
+- Contract (Core, on main 07a1117, docs/CONTRACT.md): `Resolved<T>` {value, source statement|user|derived|assumed, range?, from?: SourceRef[], label?, math?}; derived requires math. SourceRef {kind statement|txn|balance|account|override|fact, id}; user-typed = fact, replacing derived = override. Labels via RPC `sources.describe` (Core M1; mocked under that name, missing -> '<kind> (missing)').
+- Tasks: UX-CONTRACT-SWAP (import @clearpath/contract, join pnpm root; after B1 merge, before B4/B5). UX-RPC-SWAP (mock client -> real RPC, blocked on Core M1).
 
 ## Open
 - @money-plan split note sits in idea-1597 (routed to engine); recheck when @money-plan gets a Buddy.
 
 ## In flight
-- Plan `docs/PLAN_UX_M4.md` -> UX Lead · M4 screens (rn-31bd015f5211), B1 -> B2‖B3 -> B4‖B5 (lead's order). B1 in progress with worker UX1 (rn-837358fd546f); Spending types/fixtures mirror @spend-insights in B1. Lead re-briefed on the Tauri/full-mobile changes.
+- Lead rn-31bd015f5211. B1 5afdf5f review PASS 0/2/4; lead fixing 2 mediums (refRegistry leak, debt-row math not reconciling) + lows 3-5 + reconcile test before merge. Then UX-CONTRACT-SWAP. B2 d560747 (Num/popover) and B3 b671042 (shell/first-run) self-PASS, await rebase + review. Then B4‖B5. My watch: w-4476fae9 on lead.

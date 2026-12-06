@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<?OFX OFXHEADER="200" VERSION="220" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>
+<OFX>
+  <SIGNONMSGSRSV1>
+    <SONRS>
+      <STATUS>
+        <CODE>0</CODE>
+        <SEVERITY>INFO</SEVERITY>
+      </STATUS>
+      <DTSERVER>20261201120000.000[-5:EST]</DTSERVER>
+      <LANGUAGE>ENG</LANGUAGE>
+    </SONRS>
+  </SIGNONMSGSRSV1>
+  <CREDITCARDMSGSRSV1>
+    <CCSTMTTRNRS>
+      <TRNUID>1</TRNUID>
+      <STATUS>
+        <CODE>0</CODE>
+        <SEVERITY>INFO</SEVERITY>
+      </STATUS>
+      <CCSTMTRS>
+        <CURDEF>USD</CURDEF>
+        <CCACCTFROM>
+          <ACCTID>XXXXXXXXXXXX5512</ACCTID>
+        </CCACCTFROM>
+        <BANKTRANLIST>
+          <DTSTART>20261101120000.000[-5:EST]</DTSTART>
+          <DTEND>20261130120000.000[-5:EST]</DTEND>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261102120000</DTPOSTED>
+            <TRNAMT>-122.26</TRNAMT>
+            <FITID>CCA202611020349</FITID>
+            <NAME>GREENLEAF MARKET #4472 SEATTLE WA</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261102120000.000</DTPOSTED>
+            <TRNAMT>-54.36</TRNAMT>
+            <FITID>CCA202611020350</FITID>
+            <NAME>HARVEST HALL FOODS #0310 TACOMA WA</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261103120000.000[-5:EST]</DTPOSTED>
+            <TRNAMT>-2.99</TRNAMT>
+            <FITID>CCA202611030351</FITID>
+            <NAME>CLOUDNEST STORAGE</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261104</DTPOSTED>
+            <TRNAMT>-54.17</TRNAMT>
+            <FITID>CCA202611040352</FITID>
+            <NAME>TRAILHEAD FUEL #2210 TACOMA WA</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261107120000</DTPOSTED>
+            <TRNAMT>-31.14</TRNAMT>
+            <FITID>CCA202611070353</FITID>
+            <NAME>PINECREST CSA BOX #0077</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261108120000.000</DTPOSTED>
+            <TRNAMT>-15.99</TRNAMT>
+            <FITID>CCA202611080354</FITID>
+            <NAME>PAYPAL *STREAMFLIX</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261108120000.000[-5:EST]</DTPOSTED>
+            <TRNAMT>-11.12</TRNAMT>
+            <FITID>CCA202611080355</FITID>
+            <NAME>CITYLINK TRANSIT 0044</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>PAYMENT</TRNTYPE>
+            <DTPOSTED>20261108</DTPOSTED>
+            <TRNAMT>1193.86</TRNAMT>
+            <FITID>CCA202611080356</FITID>
+            <NAME>PAYMENT THANK YOU</NAME>
+            <MEMO>Payment</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261111120000</DTPOSTED>
+            <TRNAMT>-18.38</TRNAMT>
+            <FITID>CCA202611110357</FITID>
+            <NAME>SQ *BLUE FERN CAFE 0042 PORTLAND OR</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261112120000.000</DTPOSTED>
+            <TRNAMT>-31.84</TRNAMT>
+            <FITID>CCA202611120358</FITID>
+            <NAME>TRAILHEAD FUEL #2210 TACOMA WA</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261112120000.000[-5:EST]</DTPOSTED>
+            <TRNAMT>-7.71</TRNAMT>
+            <FITID>CCA202611120359</FITID>
+            <NAME>WELLSPRING PHARMACY #0312 SEATTLE WA</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261113</DTPOSTED>
+            <TRNAMT>-118.65</TRNAMT>
+            <FITID>CCA202611130360</FITID>
+            <NAME>GREENLEAF MARKET #4471 SEATTLE WA</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261113120000</DTPOSTED>
+            <TRNAMT>-39.62</TRNAMT>
+            <FITID>CCA202611130361</FITID>
+            <NAME>SUNDIAL PIZZA #0220 TACOMA WA</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261114120000.000</DTPOSTED>
+            <TRNAMT>-32.04</TRNAMT>
+            <FITID>CCA202611140362</FITID>
+            <NAME>PINECREST CSA BOX #0077</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261114120000.000[-5:EST]</DTPOSTED>
+            <TRNAMT>-6.95</TRNAMT>
+            <FITID>CCA202611140363</FITID>
+            <NAME>SQ *BLUE FERN CAFE 0042 PORTLAND OR</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261114</DTPOSTED>
+            <TRNAMT>-30.69</TRNAMT>
+            <FITID>CCA202611140364</FITID>
+            <NAME>TRAILHEAD FUEL #2214 TACOMA WA</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261114120000</DTPOSTED>
+            <TRNAMT>-18.44</TRNAMT>
+            <FITID>CCA202611140365</FITID>
+            <NAME>MOONLIT CINEMAS #0008 PORTLAND OR</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261115120000.000</DTPOSTED>
+            <TRNAMT>-9.45</TRNAMT>
+            <FITID>CCA202611150366</FITID>
+            <NAME>TST* HARBOR TACO 1187</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261117120000.000[-5:EST]</DTPOSTED>
+            <TRNAMT>-76.42</TRNAMT>
+            <FITID>CCA202611170367</FITID>
+            <NAME>THE "GILDED" FORK 0098 PORTLAND OR</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261117</DTPOSTED>
+            <TRNAMT>-59.36</TRNAMT>
+            <FITID>CCA202611170368</FITID>
+            <NAME>ORCHARDMART #1190 SEATTLE WA</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261118120000</DTPOSTED>
+            <TRNAMT>-42.34</TRNAMT>
+            <FITID>CCA202611180369</FITID>
+            <NAME>THREADBARE APPAREL #0507 PORTLAND OR</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261121120000.000</DTPOSTED>
+            <TRNAMT>-45.00</TRNAMT>
+            <FITID>CCA202611210370</FITID>
+            <NAME>TELLOWAVE WIRELESS</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261121120000.000[-5:EST]</DTPOSTED>
+            <TRNAMT>-33.45</TRNAMT>
+            <FITID>CCA202611210371</FITID>
+            <NAME>PINECREST CSA BOX #0077</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261121</DTPOSTED>
+            <TRNAMT>-103.26</TRNAMT>
+            <FITID>CCA202611210372</FITID>
+            <NAME>GREENLEAF MARKET #4472 SEATTLE WA</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261122120000</DTPOSTED>
+            <TRNAMT>-10.00</TRNAMT>
+            <FITID>CCA202611220373</FITID>
+            <NAME>SQ *DAILYLEDGER NEWS</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261128120000.000</DTPOSTED>
+            <TRNAMT>-32.25</TRNAMT>
+            <FITID>CCA202611280374</FITID>
+            <NAME>PINECREST CSA BOX #0077</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261130120000.000[-5:EST]</DTPOSTED>
+            <TRNAMT>-16.33</TRNAMT>
+            <FITID>CCA202611300375</FITID>
+            <NAME>TST* HARBOR TACO 1187</NAME>
+            <MEMO>Card purchase</MEMO>
+          </STMTTRN>
+        </BANKTRANLIST>
+        <LEDGERBAL>
+          <BALAMT>-1024.21</BALAMT>
+          <DTASOF>20261130120000.000[-5:EST]</DTASOF>
+        </LEDGERBAL>
+        <AVAILBAL>
+          <BALAMT>6975.79</BALAMT>
+          <DTASOF>20261130120000.000[-5:EST]</DTASOF>
+        </AVAILBAL>
+      </CCSTMTRS>
+    </CCSTMTTRNRS>
+  </CREDITCARDMSGSRSV1>
+</OFX>

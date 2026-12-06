@@ -1,6 +1,6 @@
 {
   "laneId": "spend-insights",
-  "updatedAt": "2026-12-06T03:55:35.554Z",
+  "updatedAt": "2026-12-06T04:03:06.437Z",
   "units": [
     {
       "id": "SI-ADAPT",
@@ -23,8 +23,17 @@
       "goal": "reviewSubscriptions: guard previous charge 0 (pctBp Infinity, review M1) + 2 low review findings (rollups.ts:21, detect.ts)",
       "files": [],
       "doneCheck": "",
+      "status": "done",
+      "branch": "spend-insights-harden",
+      "commit": "5a6b987"
+    },
+    {
+      "id": "SI-ADAPT-C",
+      "goal": "SI-ADAPT-1: import Resolved/SourceRef from @clearpath/contract, join pnpm workspace",
+      "files": [],
+      "doneCheck": "",
       "status": "running",
-      "branch": "spend-insights-harden"
+      "branch": "si-adapt-contract"
     }
   ]
 }
