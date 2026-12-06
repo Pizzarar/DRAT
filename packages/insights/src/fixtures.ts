@@ -1,3 +1,4 @@
+import { byDateId } from './compare';
 import type { InsightTxn } from './types';
 
 export const FIXTURE_TODAY = '2026-12-06';
@@ -53,5 +54,5 @@ export function buildFixtureLedger(seed = 42): InsightTxn[] {
   add('2026-11-08', -15000, 'ShopMart', 'shopping');
   add('2026-11-15', 6000, 'ShopMart', 'shopping'); // refund
   add('2026-11-20', -3400, 'Mystery Vendor', null);
-  return out.sort((a, b) => (a.date + a.id < b.date + b.id ? -1 : 1));
+  return out.sort(byDateId);
 }

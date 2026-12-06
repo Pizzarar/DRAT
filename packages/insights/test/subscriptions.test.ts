@@ -53,7 +53,7 @@ describe('reviewSubscriptions', () => {
     const s = series(['2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05'], [1299, 1299, 1299, 1399]);
     const [r] = reviewSubscriptions(s, '2026-11-10');
     expect(r!.priceHike!.delta.value).toBe(100);
-    expect(r!.priceHike!.pctBp.value).toBe(770);
+    expect(r!.priceHike!.pctBp!.value).toBe(770);
     expect(r!.priceHike!.delta.source).toBe('derived');
     expect(r!.missed).toBeUndefined();
     expect(r!.annualCost.value).toBe(1399 * 12);

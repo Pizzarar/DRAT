@@ -1,5 +1,6 @@
 // WORKAROUND (SI-ADAPT): minimal fallback until @import's recurring detection lands; delete then.
 // Merchant "normalization" here is only lowercase+trim; real normalization belongs to @import.
+import { byDateId } from './compare';
 import { addCalendarMonths, addDays, daysBetween } from './dates';
 import type { Cadence, RecurringSeries, SeriesCharge } from './recurring-contract';
 import type { InsightTxn } from './types';
@@ -57,7 +58,7 @@ export function detectRecurring(txns: InsightTxn[]): RecurringSeries[] {
   }
   const out: RecurringSeries[] = [];
   for (const { t, key } of groups.values()) {
-    t.sort((a, b) => (a.date + a.id < b.date + b.id ? -1 : 1));
+    t.sort(byDateId);
     const charges: SeriesCharge[] = t.map((x) => ({ txnId: x.id, date: x.date, amountCents: x.amountCents }));
     let best: { cadence: Cadence; run: SeriesCharge[] } | null = null;
     for (const cadence of CADENCES) {

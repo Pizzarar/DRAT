@@ -1,3 +1,4 @@
+import { byDateId } from './compare';
 import { addMonths, monthOf } from './dates';
 import { derived, statement, sumResolved, type Resolved } from './resolved';
 import { UNCATEGORIZED, type InsightTxn, type Month } from './types';
@@ -18,7 +19,6 @@ const toInput = (t: InsightTxn): Resolved<number> => statement(spendContribution
     { kind: 'txn', id: t.id },
     ...(t.categoryOverrideId ? [{ kind: 'override' as const, id: t.categoryOverrideId }] : []),
   ]);
-const byId = (a: InsightTxn, b: InsightTxn) => (a.date + a.id < b.date + b.id ? -1 : 1);
 
 export interface CategorySpend {
   categoryId: string;
@@ -33,7 +33,7 @@ export interface MonthSpend {
 /** Spend per category for one month, largest first. Categories with net spend <= 0 are dropped. */
 export function spendByCategory(txns: InsightTxn[], month: Month): MonthSpend {
   const groups = new Map<string, InsightTxn[]>();
-  for (const t of txns.filter((x) => monthOf(x.date) === month && spendContribution(x) !== null).sort(byId)) {
+  for (const t of txns.filter((x) => monthOf(x.date) === month && spendContribution(x) !== null).sort(byDateId)) {
     const key = t.categoryId ?? UNCATEGORIZED;
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(t);
   }
@@ -65,7 +65,7 @@ export interface MerchantSpend {
 /** Top n merchants by net spend over inclusive ISO range [from, to]. */
 export function topMerchants(txns: InsightTxn[], range: { from: string; to: string }, n: number): MerchantSpend[] {
   const groups = new Map<string, InsightTxn[]>();
-  for (const t of txns.filter((x) => x.date >= range.from && x.date <= range.to && spendContribution(x) !== null).sort(byId)) {
+  for (const t of txns.filter((x) => x.date >= range.from && x.date <= range.to && spendContribution(x) !== null).sort(byDateId)) {
     (groups.get(t.merchant) ?? groups.set(t.merchant, []).get(t.merchant)!).push(t);
   }
   const out: MerchantSpend[] = [];
