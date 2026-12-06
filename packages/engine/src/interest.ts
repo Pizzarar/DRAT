@@ -73,8 +73,7 @@ export function cycleInterest(args: CycleInterestArgs): Resolved<Cents> {
     return derived(value, `${FORMULA_ADB} (${days} days)`, [opening, apr, ...txnInputs], labelOpt);
   }
 
-  const basisCents = Math.max(0, opening.value);
-  const value = divHalfEven(BigInt(basisCents) * BigInt(apr.value) * BigInt(days), DENOM);
+  const value = constBalanceInterest(Math.max(0, opening.value), apr.value, days);
   const formula = `${FORMULA_CONST} (${days} days)`;
   // A projected cycle, or a 0% APR (0 whatever the balance did), is not a guess.
   if ((args.basis ?? "observed") === "projected" || apr.value === 0) {
@@ -82,6 +81,16 @@ export function cycleInterest(args: CycleInterestArgs): Resolved<Cents> {
   }
   const daysR = derived(days, `calendar days in ${month}`, [], { label: `Days in cycle ${month}` });
   return derived(value, formula, [balanceBasis(opening, args.plannedPaymentCents), apr, daysR], labelOpt);
+}
+
+/**
+ * Constant-balance cycle interest: balance × APR ÷ 365 × days, rounded half-even
+ * once. A balance ≤ 0 accrues 0. Shared by cycleInterest and the E6 closed-form
+ * balance-basis impact (asks.ts).
+ */
+export function constBalanceInterest(balanceCents: Cents, aprBps: Bps, days: number): Cents {
+  if (balanceCents <= 0) return 0;
+  return divHalfEven(BigInt(balanceCents) * BigInt(aprBps) * BigInt(days), DENOM);
 }
 
 /**
