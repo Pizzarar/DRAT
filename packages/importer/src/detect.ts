@@ -68,6 +68,8 @@ function fitCadence(days: number[]): { spec: CadenceSpec; fit: number } | null {
     let ok = 0;
     for (let i = 0; i < gaps.length; i++) {
       if (Math.abs(gaps[i]! - spec.nominal) <= spec.tol) { ok++; continue; }
+      // one missed/skipped charge: the gap spans two periods
+      if (Math.abs(gaps[i]! - 2 * spec.nominal) <= spec.tol) { ok++; continue; }
       const nxt = gaps[i + 1];
       if (nxt !== undefined && Math.abs(gaps[i]! + nxt - 2 * spec.nominal) <= spec.tol
         && Math.abs(gaps[i]! - spec.nominal) <= MAX_SHIFT_DAYS && Math.abs(nxt - spec.nominal) <= MAX_SHIFT_DAYS
@@ -95,64 +97,114 @@ function titleCase(key: string): string {
   return key.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 }
 
-/** Max relative step between consecutive price segments (a +20% / -20% price change is a step; a
- *  charge >35% away from the current price is a different thing, not this series). */
+/** Largest level change still considered "this series" (a +20% / -20% price change is a step; a charge
+ *  >35% away from the current level is a different thing and is not attached). */
 export const MAX_STEP = 0.35;
-/** Same-merchant charges closer than this cannot belong to one series (min cadence is weekly). */
+/** Same-merchant charges closer than this (to the last on-level charge) cannot belong to one series. */
 const MIN_JOIN_GAP_DAYS = 5;
 const MAX_JOIN_GAP_DAYS = 400;
-/** A chain that contains a price step needs this many charges (>=2 old price + a new one, with room for
- *  cadence evidence); rejects irregular-amount decoys that chain by luck. */
-const MIN_STEPPED_HITS = 4;
+/** A charge within this of the current level's median is "on level". */
+const ON_LEVEL_TOL = AMOUNT_TOLERANCE;
+/** A level is established by 2 consecutive charges within this of each other. */
+const LEVEL_PAIR_TOL = 0.05;
+/** A new level inside ±10% (a 5-10% hike) is confirmed by two consecutive charges within this of each other. */
+const NEAR_STEP_TOL = 0.03;
+/** At least this share of a chain's charges must be on a level; the rest are outliers. */
+const MIN_ON_LEVEL_SHARE = 0.8;
 
-/** typicalAmountCents = median of the last N charges of the current price segment (tracks slow drift). */
-const TYPICAL_WINDOW = 4;
 const near = (a: number, ref: number, tol: number) => Math.abs(a - ref) <= Math.abs(ref) * tol;
+const rel = (a: number, ref: number) => Math.abs(a - ref) / Math.abs(ref);
 const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** A candidate series: price segments in time order. Each segment is a run of charges within
- *  ±AMOUNT_TOLERANCE of that segment's median. `strays` are one-off outliers (fees, partial
- *  refunds) that were followed by a return to the previous price; they are not charges of the series. */
-interface Chain { segs: DetectTxn[][]; day: number }
+/** Always an amount actually charged (upper-middle element of the sorted amounts; never an average). */
+function pick(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[s.length >> 1]!;
+}
 
-const segMed = (seg: DetectTxn[]) => median(seg.map((t) => t.amountCents));
+interface Item { t: DetectTxn; on: boolean; ref: number }
+/** A candidate series. `items` = every attached charge in date order; `on` marks charges on a price level,
+ *  the rest are outliers (kept in charges[] but they never move the level or the cadence). `level` = charges
+ *  of the CURRENT level. Before any level exists (`level` empty) charges are provisional outliers. */
+interface Chain { items: Item[]; level: DetectTxn[]; lastOnDay: number }
 
-/** How t could extend chain c: 1 = same price, 2 = outlier skipped (return to prior price), 3 = price step. */
-function joinKind(c: Chain, t: DetectTxn, day: number): 1 | 2 | 3 | 0 {
-  const gap = day - c.day;
-  if (gap < MIN_JOIN_GAP_DAYS || gap > MAX_JOIN_GAP_DAYS) return 0;
-  const last = c.segs[c.segs.length - 1]!;
-  // same price: near the segment median, or near the previous charge (slowly drifting amounts, e.g. utilities)
-  if (near(t.amountCents, segMed(last), AMOUNT_TOLERANCE)
-    || near(t.amountCents, last[last.length - 1]!.amountCents, AMOUNT_TOLERANCE)) return 1;
-  // a brand-new chain has no price yet: its 2nd charge may differ up to 2x tolerance (variable bills)
-  if (c.segs.length === 1 && last.length === 1 && near(t.amountCents, last[0]!.amountCents, 2 * AMOUNT_TOLERANCE)) return 1;
-  if (c.segs.length >= 2 && last.length === 1 && near(t.amountCents, segMed(c.segs[c.segs.length - 2]!), AMOUNT_TOLERANCE)) return 2;
-  if (last.length >= 2 && near(t.amountCents, segMed(last), MAX_STEP)) return 3;
-  return 0;
+const levelMed = (c: Chain) => median(c.level.map((t) => t.amountCents));
+
+function refDay(c: Chain): number {
+  return c.level.length ? c.lastOnDay : isoToDays(c.items[c.items.length - 1]!.t.date);
+}
+
+/** Whether/how t can extend c: 'init' = establishes the first level, 'on' = on level, 'off' = outlier. */
+function classify(c: Chain, t: DetectTxn, day: number): { kind: 'init' | 'on' | 'off'; d: number } | null {
+  const gap = day - refDay(c);
+  if (gap < MIN_JOIN_GAP_DAYS || gap > MAX_JOIN_GAP_DAYS) return null;
+  if (!c.level.length) {
+    const d = rel(t.amountCents, c.items[c.items.length - 1]!.t.amountCents);
+    return d <= LEVEL_PAIR_TOL ? { kind: 'init', d } : d <= MAX_STEP ? { kind: 'off', d } : null;
+  }
+  const d = rel(t.amountCents, levelMed(c));
+  return d <= ON_LEVEL_TOL ? { kind: 'on', d } : d <= MAX_STEP ? { kind: 'off', d } : null;
+}
+
+function setLevel(c: Chain, run: Item[], day: number) {
+  c.level = run.map((i) => i.t);
+  const m = levelMed(c);
+  for (const i of run) { i.on = true; i.ref = m; }
+  c.lastOnDay = day;
+}
+
+function apply(c: Chain, t: DetectTxn, day: number, kind: 'init' | 'on' | 'off') {
+  const prev = c.items[c.items.length - 1]!;
+  const item: Item = { t, on: false, ref: 0 };
+  c.items.push(item);
+  if (!c.level.length) {
+    if (kind !== 'init') return;
+    setLevel(c, [prev, item], day);
+    const m = levelMed(c);
+    for (const i of c.items) if (!i.on && near(i.t.amountCents, m, ON_LEVEL_TOL)) { i.on = true; i.ref = m; }
+    return;
+  }
+  const lm = levelMed(c);
+  // a level change that HOLDS (two consecutive charges at the new amount) starts a new level
+  const confirm = kind === 'off' ? (!prev.on && near(t.amountCents, prev.t.amountCents, LEVEL_PAIR_TOL))
+    : (rel(t.amountCents, lm) > NEAR_STEP_TOL && near(t.amountCents, prev.t.amountCents, NEAR_STEP_TOL));
+  if (confirm) {
+    const runTol = kind === 'off' ? LEVEL_PAIR_TOL : NEAR_STEP_TOL;
+    const run = [item];
+    for (let i = c.items.length - 2; i >= 0 && near(c.items[i]!.t.amountCents, t.amountCents, runTol); i--) run.unshift(c.items[i]!);
+    setLevel(c, run, day);
+  } else if (kind === 'on') {
+    item.on = true; item.ref = lm; c.level.push(t); c.lastOnDay = day;
+  }
 }
 
 /**
  * Detects recurring series. Grouped by accountId + merchantKey + sign; within a group, txns are
  * walked in date order and assigned to chains (so two subscriptions at one merchant stay separate).
- * A charge extends a chain when it is ≥5 days after the chain's last charge and either
- *  - within ±10% of the current price segment's median (same price), or
- *  - within ±10% of the previous segment while the current segment is a lone outlier (the outlier
- *    is dropped: fee/refund noise), or
- *  - a price step (≤35% from the current segment) once the current segment has ≥2 charges.
- * So a series continues as ONE series through price rises/drops, with every charge kept in charges[].
- * Needs ≥3 hits (yearly ≥2) whose gaps fit a cadence for ≥80% of intervals (a +3d holiday shift
- * followed by a -3d catch-up counts as fitting), and ≥4 charges if the chain contains a price step.
  *
- * typicalAmountCents = median of the last 4 charges of the CURRENT (last) price segment, i.e. the price now being paid;
- * never a blend across steps. A lone charge after a step is the new price (hike detection).
+ * Price-level model. A level is established by 2 consecutive charges within 5% of each other. A charge
+ * within ±10% of the current level's median is on level. A level CHANGE that holds (2 consecutive charges
+ * at the new amount: ≥3% off the old level within ±10%, or up to 35% off, each pair within 3%/5% of
+ * each other) starts a new level inside the SAME series, so a hike/drop continues one series with both
+ * prices in charges[]. A single off-level charge is an outlier: it stays in charges[] but does not move
+ * the level, and cadence/gap checks use on-level charges only (gaps are measured from the last on-level
+ * charge). Amounts that never settle (no stable level: ramps, bouncing card payments, irregular coffee)
+ * are not recurring; at least 80% of a chain's charges (not counting trailing unconfirmed ones) must be on a level.
+ *
+ * Needs ≥3 on-level hits (yearly ≥2) whose gaps fit a cadence for ≥80% of intervals (a +3d holiday shift
+ * followed by a -3d catch-up counts as fitting; so does one skipped period).
+ *
+ * typicalAmountCents = median (an actually charged amount, never an average of two prices) of the CURRENT
+ * level's charges. A lone trailing new-price charge is an outlier until a 2nd confirms it, so typical
+ * keeps the old price while charges[] already shows the new one (latest vs previous in charges[] is how a
+ * hike is seen).
  * nextExpectedDate for month-based cadences keeps the dominant day-of-month (no short-month drift).
  *
  * confidence (0..1) = 0.5*intervalFit + 0.3*amountConsistency + 0.2*countFactor, where
- * amountConsistency = 1 - (maxDeviation/segmentMedian)/0.1 (clamped; deviation measured within each
- * charge's own price segment), countFactor = min(1, hits/(yearly?2:6)).
- * Output sorted by (accountId, merchantKey, cadence, first charge) for determinism. If one group yields
- * several series of the same cadence, the 2nd+ get id suffix '#n' on merchantKey for uniqueness.
+ * amountConsistency = 1 - (maxDeviation/levelMedian)/0.1 over on-level charges (clamped),
+ * countFactor = min(1, hits/(yearly?2:6)). Output sorted by (accountId, merchantKey, cadence, first
+ * charge). Several series of one cadence from one group get id suffix '#n' on merchantKey, ordered by
+ * (typicalAmountCents, first charge date) so ids don't depend on txn ids.
  */
 export function detectRecurring(txns: readonly DetectTxn[], opts: DetectOptions): RecurringSeries[] {
   const explicit = new Set(opts.excludeTxnIds ?? []);
@@ -186,36 +238,33 @@ export function detectRecurring(txns: readonly DetectTxn[], opts: DetectOptions)
     const chains: Chain[] = [];
     for (const t of g) {
       const day = isoToDays(t.date);
-      let best: { c: Chain; kind: 1 | 2 | 3; diff: number } | null = null;
+      let best: { c: Chain; kind: 'init' | 'on' | 'off'; d: number } | null = null;
       for (const c of chains) {
-        const kind = joinKind(c, t, day);
-        if (!kind) continue;
-        const ref = segMed(c.segs[c.segs.length - (kind === 2 ? 2 : 1)]!);
-        const diff = Math.abs(t.amountCents - ref) / Math.abs(ref);
-        if (!best || kind < best.kind || (kind === best.kind && diff < best.diff)) best = { c, kind, diff };
+        const r = classify(c, t, day);
+        if (!r) continue;
+        const rank = r.kind === 'off' ? 1 : 0;
+        if (!best || rank < (best.kind === 'off' ? 1 : 0) || (rank === (best.kind === 'off' ? 1 : 0) && r.d < best.d)) best = { c, ...r };
       }
-      if (!best) { chains.push({ segs: [[t]], day }); continue; }
-      const { c, kind } = best;
-      if (kind === 1) c.segs[c.segs.length - 1]!.push(t);
-      else if (kind === 2) { c.segs.pop(); c.segs[c.segs.length - 1]!.push(t); }
-      else c.segs.push([t]);
-      c.day = day;
+      if (!best) { chains.push({ items: [{ t, on: false, ref: 0 }], level: [], lastOnDay: day }); continue; }
+      apply(best.c, t, day, best.kind);
     }
 
     const made: RecurringSeries[] = [];
     for (const c of chains) {
-      const hits = c.segs.flat();
-      const days = hits.map((t) => isoToDays(t.date));
-      const fitted = fitCadence(days);
+      if (!c.level.length) continue;
+      const onItems = c.items.filter((i) => i.on);
+      // trailing off-level charges are not yet judged (an unconfirmed hike), so they don't count against the share
+      let judged = c.items.length;
+      while (judged > 0 && !c.items[judged - 1]!.on) judged--;
+      if (onItems.length < judged * MIN_ON_LEVEL_SHARE) continue;
+      const hits = onItems.map((i) => i.t);
+      const fitted = fitCadence(hits.map((t) => isoToDays(t.date)));
       if (!fitted || hits.length < fitted.spec.minHits) continue;
-      // 2-hit (yearly) evidence must be same-price; the 2x first-join slack needs >=3 hits
-      if (hits.length < 3 && !near(hits[1]!.amountCents, hits[0]!.amountCents, AMOUNT_TOLERANCE)) continue;
-      if (c.segs.length > 1 && hits.length < MIN_STEPPED_HITS) continue;
 
-      const first = hits[0]!;
+      const first = c.items[0]!.t;
       const last = hits[hits.length - 1]!;
       const { cadence } = fitted.spec;
-      const typical = segMed(c.segs[c.segs.length - 1]!.slice(-TYPICAL_WINDOW));
+      const typical = pick(c.level.map((t) => t.amountCents));
       const dayCount = new Map<number, number>();
       for (const t of hits) { const d = Number(t.date.slice(8, 10)); dayCount.set(d, (dayCount.get(d) ?? 0) + 1); }
       let anchor = 0, anchorN = 0;
@@ -225,7 +274,7 @@ export function detectRecurring(txns: readonly DetectTxn[], opts: DetectOptions)
       if (asOfDay - isoToDays(next) > fitted.spec.nominal) continue;
 
       const catCount = new Map<string, number>();
-      for (const t of hits) if (t.categoryId) catCount.set(t.categoryId, (catCount.get(t.categoryId) ?? 0) + 1);
+      for (const i of c.items) if (i.t.categoryId) catCount.set(i.t.categoryId, (catCount.get(i.t.categoryId) ?? 0) + 1);
       let categoryId: string | null = null, catN = 0;
       for (const [k, n] of catCount) if (n > catN) { categoryId = k; catN = n; }
       let kind: SeriesKind;
@@ -234,10 +283,7 @@ export function detectRecurring(txns: readonly DetectTxn[], opts: DetectOptions)
       else kind = categoryId !== null && BILL_CATEGORIES.has(categoryId) ? 'bill' : 'subscription';
 
       let amountConsistency = 1;
-      for (const s of c.segs) {
-        const m = segMed(s);
-        for (const t of s) amountConsistency = Math.min(amountConsistency, Math.max(0, 1 - Math.abs(t.amountCents - m) / (Math.abs(m) * AMOUNT_TOLERANCE)));
-      }
+      for (const i of onItems) amountConsistency = Math.min(amountConsistency, Math.max(0, 1 - rel(i.t.amountCents, i.ref) / AMOUNT_TOLERANCE));
       const countFactor = Math.min(1, hits.length / (cadence === 'yearly' ? 2 : 6));
       const confidence = Math.round((0.5 * fitted.fit + 0.3 * amountConsistency + 0.2 * countFactor) * 100) / 100;
 
@@ -249,12 +295,14 @@ export function detectRecurring(txns: readonly DetectTxn[], opts: DetectOptions)
         cadence,
         kind,
         categoryId,
-        charges: hits.map((t) => ({ txnId: t.id, date: t.date, amountCents: t.amountCents })),
+        charges: c.items.map((i) => ({ txnId: i.t.id, date: i.t.date, amountCents: i.t.amountCents })),
         typicalAmountCents: typical,
         nextExpectedDate: next,
         confidence,
       });
     }
+    // intrinsic order (not txn-id order) so '#n' suffixes survive id changes
+    made.sort((a, b) => a.typicalAmountCents - b.typicalAmountCents || cmpStr(a.charges[0]!.date, b.charges[0]!.date));
     const perCadence = new Map<Cadence, number>();
     for (const s of made) {
       const n = (perCadence.get(s.cadence) ?? 0) + 1;
@@ -265,5 +313,6 @@ export function detectRecurring(txns: readonly DetectTxn[], opts: DetectOptions)
   }
   return out.sort((a, b) =>
     cmpStr(a.accountId, b.accountId) || cmpStr(a.merchantKey, b.merchantKey) || cmpStr(a.cadence, b.cadence)
-    || cmpStr(a.charges[0]!.date, b.charges[0]!.date) || cmpStr(a.charges[0]!.txnId, b.charges[0]!.txnId));
+    || cmpStr(a.charges[0]!.date, b.charges[0]!.date) || a.typicalAmountCents - b.typicalAmountCents
+    || cmpStr(a.charges[0]!.txnId, b.charges[0]!.txnId));
 }
