@@ -2,7 +2,7 @@
 // WORKAROUND until @core-2 publishes the storage API + facts schema.
 // Follow-ups: IMPORT-STORE-SWAP (storage), IMPORT-SCHEMA-ADAPT (schema).
 import type { DerivedResolved, Resolved } from '@clearpath/contract';
-import type { AccountType, StatementFormat } from './types.js';
+import type { AccountType, RawTxn, StatementFormat } from './types.js';
 
 /** Reconcile status of one import batch (statement file). */
 export type BatchStatus =
@@ -96,6 +96,8 @@ export interface LedgerTxn {
   fitid: string | null;
   /** `fitid:<FITID>` or `row:<sha256 hex>`; unique per account. */
   dedupeKey: string;
+  /** Secondary key: layer-(c) `row:<sha256 hex>` computed for every row (= dedupeKey for row-layer txns). Indexed, not unique. */
+  rowKey: string;
   descNorm: string;
   /** Insertion order (store-local). */
   seq: number;
@@ -110,6 +112,7 @@ export interface NewTxn {
   memo: string;
   fitid: string | null;
   dedupeKey: string;
+  rowKey: string;
   descNorm: string;
 }
 
@@ -120,7 +123,13 @@ export interface TxnRange {
   before?: string;
 }
 
-export type ReviewItemKind = 'reconcile-unverified' | 'reconcile-unchecked';
+export type ReviewItemKind =
+  | 'reconcile-unverified'
+  | 'reconcile-unchecked'
+  /** Row skipped as a duplicate via the secondary row key (OFX↔CSV overlap, reissued FITID). */
+  | 'likely-duplicate'
+  /** Row inserted, but a same-amount txn within ±2 days from a file of the other format family exists. */
+  | 'possible-duplicate';
 
 export interface ReviewItem {
   kind: ReviewItemKind;
@@ -130,6 +139,15 @@ export interface ReviewItem {
   message: string;
   /** Present for 'reconcile-unverified'. */
   gap?: DerivedResolved<number>;
+  /**
+   * Present for 'likely-duplicate' / 'possible-duplicate': the incoming row (accountId = ledger
+   * account id). `id` is set only when the row was inserted ('possible-duplicate').
+   */
+  txn?: RawTxn;
+  /** Present for duplicate items: the existing ledger txn it matched. */
+  matchedTxnId?: string;
+  /** Present for duplicate items: why it matched. */
+  reason?: string;
 }
 
 export interface StatementReconcile {
@@ -146,7 +164,10 @@ export interface StatementReconcile {
 
 export interface ImportOptions {
   fileName: string;
-  /** Force the ledger account (store id). Default: resolve/create by ParsedStatement.accountId. */
+  /**
+   * Force the ledger account (store id). Default: resolve/create by ParsedStatement.accountId.
+   * Only valid for single-statement imports.
+   */
   accountId?: string;
 }
 

@@ -11,6 +11,9 @@
 // is independent of import order):
 // 1. Chain = maximum set of non-overlapping statement periods (interval scheduling, earliest end
 //    first; ties broken deterministically by content). Periods may touch on a boundary day.
+//    Two statements with the identical period (a re-export with different bytes, e.g. a
+//    single-day statement) are never both chained: the second is off-chain and reconciles against
+//    the same predecessor instead of chaining off its twin (no false gap).
 //    Files whose period overlaps a chain member (e.g. chk_2026-02-15_2026-03-15.ofx) are "off-chain".
 // 2. Walk the chain in period order. Opening = previous statement's closing (or the previous
 //    expected balance carried through statements that have no closing). A chain break (period gap
@@ -68,7 +71,9 @@ function pickChain(stmts: readonly LedgerStatement[]): Dated[] {
   const chain: Dated[] = [];
   for (const s of dated) {
     const last = chain[chain.length - 1];
-    if (last === undefined || s.periodStart >= last.periodEnd) chain.push(s);
+    const samePeriod =
+      last !== undefined && s.periodStart === last.periodStart && s.periodEnd === last.periodEnd;
+    if (last === undefined || (s.periodStart >= last.periodEnd && !samePeriod)) chain.push(s);
   }
   return chain;
 }

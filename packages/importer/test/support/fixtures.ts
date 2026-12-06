@@ -91,7 +91,8 @@ export function loadFixtures(): FixtureFile[] {
       res = parseStatement(bytes, opts);
     }
     if (res.kind !== 'parsed') throw new Error(`${meta.file}: not parsed`);
-    out.push({ meta, bytes, parsed: res.statement });
+    if (res.statements.length !== 1) throw new Error(`${meta.file}: expected 1 statement, got ${res.statements.length}`);
+    out.push({ meta, bytes, parsed: res.statements[0]! });
   }
   cached = out;
   return out;

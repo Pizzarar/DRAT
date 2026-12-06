@@ -33,8 +33,26 @@ describe('sha256Hex (WebCrypto)', () => {
 describe('computeDedupeKeys', () => {
   it('uses fitid: keys when FITID is present (layer b)', async () => {
     const keys = await computeDedupeKeys({ txns: [txn({ fitid: 'F1' }), txn({ fitid: ' ' })] }, 'A');
-    expect(keys[0]).toEqual({ dedupeKey: 'fitid:F1', descNorm: 'SQ *BLUE FERN CAFE PORTLAND OR', layer: 'fitid' });
+    expect(keys[0]).toEqual({
+      dedupeKey: 'fitid:F1',
+      rowKey: `row:${await sha256Hex('A|2026-02-24|-1450|SQ *BLUE FERN CAFE PORTLAND OR|0')}`,
+      descNorm: 'SQ *BLUE FERN CAFE PORTLAND OR',
+      layer: 'fitid',
+    });
     expect(keys[1]!.layer).toBe('row'); // blank FITID falls through to layer c
+    // n counts every row (FITID rows too): the blank-FITID twin is occurrence 1.
+    expect(keys[1]!.dedupeKey).toBe(`row:${await sha256Hex('A|2026-02-24|-1450|SQ *BLUE FERN CAFE PORTLAND OR|1')}`);
+    expect(keys[1]!.rowKey).toBe(keys[1]!.dedupeKey);
+  });
+
+  it('gives FITID rows the same secondary rowKey a CSV export of the same rows gets', async () => {
+    const ofx = await computeDedupeKeys(
+      { txns: [txn({ fitid: 'X1' }), txn({ fitid: 'X2' }), txn({ fitid: 'X3', amountCents: -99 })] },
+      'A'
+    );
+    const csv = await computeDedupeKeys({ txns: [txn({}), txn({ amountCents: -99 }), txn({})] }, 'A');
+    expect(ofx.map((k) => k.rowKey).sort()).toEqual(csv.map((k) => k.rowKey).sort());
+    expect(new Set(ofx.map((k) => k.rowKey)).size).toBe(3);
   });
 
   it('indexes identical tuples by occurrence within the file (layer c)', async () => {

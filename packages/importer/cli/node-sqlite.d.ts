@@ -11,5 +11,7 @@ declare module 'node:sqlite' {
     exec(sql: string): void;
     prepare(sql: string): StatementSync;
     close(): void;
+    /** True while a transaction is open (Node ≥ 22.16). */
+    readonly isTransaction: boolean;
   }
 }

@@ -1,6 +1,7 @@
 // LedgerStore contract tests, run against MemoryLedgerStore and SqliteLedgerStore.
 import { describe, expect, it } from 'vitest';
 import type { LedgerStore, NewTxn } from '../src/index.js';
+import { SqliteLedgerStore } from '../cli/sqlite-store.js';
 import { storeFactories } from './support/fixtures.js';
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -22,7 +23,9 @@ async function seed(store: LedgerStore) {
 }
 
 function txnInput(accountId: string, statementId: string, over: Partial<NewTxn> = {}): NewTxn {
+  const dedupeKey = over.dedupeKey ?? 'row:1';
   return {
+    rowKey: dedupeKey.startsWith('row:') ? dedupeKey : `row:of-${dedupeKey}`,
     accountId,
     statementId,
     date: '2026-01-05',
@@ -139,6 +142,29 @@ for (const { name, make } of storeFactories) {
       expect(back.gapCents).toBeNull();
       await expect(store.updateStatement('missing', { status: 'verified' })).rejects.toThrow();
       await expect(store.linkStatementTxns(stmt.id, ['missing'])).rejects.toThrow();
+      // Parity (review L2): unknown statement throws even with no txns, in both stores.
+      await expect(store.linkStatementTxns('missing', [])).rejects.toThrow('Unknown statement missing');
+      await expect(store.listStatementTxns('missing')).resolves.toEqual([]);
+    });
+
+    it('finds txns by secondary rowKey: earliest insert wins, per account, not unique, rolled back with the transaction', async () => {
+      const store = make();
+      const { acct, stmt } = await seed(store);
+      expect(await store.findTxnByRowKey(acct.id, 'row:x')).toBeNull();
+      const a = (await store.insertTxnIfAbsent(txnInput(acct.id, stmt.id, { dedupeKey: 'fitid:A', rowKey: 'row:x' }))).txn;
+      const b = await store.insertTxnIfAbsent(txnInput(acct.id, stmt.id, { dedupeKey: 'fitid:B', rowKey: 'row:x' }));
+      expect(a.rowKey).toBe('row:x');
+      expect(b.inserted).toBe(true);
+      expect(await store.findTxnByRowKey(acct.id, 'row:x')).toEqual(a);
+      const other = await store.createAccount({ externalKey: 'ACCT-2', type: null });
+      expect(await store.findTxnByRowKey(other.id, 'row:x')).toBeNull();
+      await expect(
+        store.transaction(async () => {
+          await store.insertTxnIfAbsent(txnInput(acct.id, stmt.id, { dedupeKey: 'fitid:C', rowKey: 'row:y' }));
+          throw new Error('boom');
+        })
+      ).rejects.toThrow('boom');
+      expect(await store.findTxnByRowKey(acct.id, 'row:y')).toBeNull();
     });
 
     it('rolls back every write when a transaction throws, and serializes transactions', async () => {
@@ -171,3 +197,36 @@ for (const { name, make } of storeFactories) {
     });
   });
 }
+
+describe('SqliteLedgerStore transaction error handling (review L2)', () => {
+  it('a failing COMMIT surfaces its own error and rolls back (deferred FK violation)', async () => {
+    const store = new SqliteLedgerStore(':memory:');
+    const { acct } = await seed(store);
+    await expect(
+      store.transaction(async () => {
+        store.db.exec('PRAGMA defer_foreign_keys = ON');
+        await store.insertTxnIfAbsent(txnInput(acct.id, 'no-such-statement'));
+      })
+    ).rejects.toThrow(/FOREIGN KEY/);
+    expect(store.db.isTransaction).toBe(false);
+    expect(await store.listTxns(acct.id)).toEqual([]);
+    // Store still usable.
+    await store.transaction(async () => {
+      await store.createAccount({ externalKey: 'after', type: null });
+    });
+    expect(await store.findAccountByKey('after')).not.toBeNull();
+    store.close();
+  });
+
+  it('COMMIT failing after SQLite already rolled back is not masked by a ROLLBACK error', async () => {
+    const store = new SqliteLedgerStore(':memory:');
+    await expect(
+      store.transaction(async () => {
+        await store.createAccount({ externalKey: 'gone', type: null });
+        store.db.exec('ROLLBACK'); // simulate SQLite auto-rollback before COMMIT
+      })
+    ).rejects.toThrow(/cannot commit/);
+    expect(await store.findAccountByKey('gone')).toBeNull();
+    store.close();
+  });
+});

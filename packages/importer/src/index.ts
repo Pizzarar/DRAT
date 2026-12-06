@@ -92,4 +92,4 @@ export {
   type DedupeKey,
 } from './dedupe.js';
 export { GAP_FORMULA, computeReconcile, reconcileAccount, reviewItemsFor } from './reconcile.js';
-export { importStatement } from './importer.js';
+export { NEAR_MATCH_DAYS, importStatement, importStatements } from './importer.js';

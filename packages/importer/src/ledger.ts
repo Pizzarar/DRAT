@@ -8,6 +8,7 @@
 //
 // Platform-free: no node:* imports. IDs are UUIDv7 minted at insert (parsers stay deterministic).
 // Invariant: (accountId, dedupeKey) is unique for txns; (accountId, fileSha256) is unique for statements.
+// (accountId, rowKey) is indexed but not unique (secondary dedupe key, see importer.ts).
 import { uuidv7 } from './id.js';
 import type { AccountType } from './types.js';
 import type {
@@ -48,6 +49,8 @@ export interface LedgerStore {
   listStatements(accountId: string): Promise<LedgerStatement[]>;
 
   findTxnByKey(accountId: string, dedupeKey: string): Promise<LedgerTxn | null>;
+  /** Earliest-inserted txn with this secondary row key, or null. */
+  findTxnByRowKey(accountId: string, rowKey: string): Promise<LedgerTxn | null>;
   /** Insert unless (accountId, dedupeKey) exists; returns the stored row either way. */
   insertTxnIfAbsent(input: NewTxn): Promise<{ txn: LedgerTxn; inserted: boolean }>;
   /** Sorted by (date, insertion order). */
@@ -69,6 +72,8 @@ interface MemoryState {
   statements: Map<string, LedgerStatement>;
   txns: Map<string, LedgerTxn>;
   txnByKey: Map<string, string>;
+  /** First-inserted txn id per (accountId, rowKey). */
+  txnByRowKey: Map<string, string>;
   statementTxns: Map<string, readonly string[]>;
   seq: number;
 }
@@ -80,6 +85,7 @@ function cloneState(s: MemoryState): MemoryState {
     statements: new Map(s.statements),
     txns: new Map(s.txns),
     txnByKey: new Map(s.txnByKey),
+    txnByRowKey: new Map(s.txnByRowKey),
     statementTxns: new Map(s.statementTxns),
     seq: s.seq,
   };
@@ -96,6 +102,7 @@ export class MemoryLedgerStore implements LedgerStore {
     statements: new Map(),
     txns: new Map(),
     txnByKey: new Map(),
+    txnByRowKey: new Map(),
     statementTxns: new Map(),
     seq: 0,
   };
@@ -232,6 +239,11 @@ export class MemoryLedgerStore implements LedgerStore {
     return id === undefined ? null : (this.state.txns.get(id) ?? null);
   }
 
+  async findTxnByRowKey(accountId: string, rowKey: string): Promise<LedgerTxn | null> {
+    const id = this.state.txnByRowKey.get(txnKey(accountId, rowKey));
+    return id === undefined ? null : (this.state.txns.get(id) ?? null);
+  }
+
   async insertTxnIfAbsent(input: NewTxn): Promise<{ txn: LedgerTxn; inserted: boolean }> {
     const existing = await this.findTxnByKey(input.accountId, input.dedupeKey);
     if (existing) return { txn: existing, inserted: false };
@@ -241,6 +253,8 @@ export class MemoryLedgerStore implements LedgerStore {
     const txn: LedgerTxn = { id: this.newId(), ...input, seq: this.nextSeq() };
     this.state.txns.set(txn.id, txn);
     this.state.txnByKey.set(txnKey(input.accountId, input.dedupeKey), txn.id);
+    const rk = txnKey(input.accountId, input.rowKey);
+    if (!this.state.txnByRowKey.has(rk)) this.state.txnByRowKey.set(rk, txn.id);
     return { txn, inserted: true };
   }
 

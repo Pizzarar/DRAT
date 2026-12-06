@@ -52,10 +52,12 @@ CREATE TABLE IF NOT EXISTS txns (
   memo TEXT NOT NULL,
   fitid TEXT,
   dedupe_key TEXT NOT NULL,
+  row_key TEXT NOT NULL,
   desc_norm TEXT NOT NULL,
   UNIQUE (account_id, dedupe_key)
 );
 CREATE INDEX IF NOT EXISTS txns_account_date ON txns (account_id, date);
+CREATE INDEX IF NOT EXISTS txns_account_row_key ON txns (account_id, row_key);
 CREATE TABLE IF NOT EXISTS statement_txns (
   statement_id TEXT NOT NULL REFERENCES statements(id),
   ordinal INTEGER NOT NULL,
@@ -128,6 +130,7 @@ function toTxn(r: Row): LedgerTxn {
     memo: str(r.memo),
     fitid: strOrNull(r.fitid),
     dedupeKey: str(r.dedupe_key),
+    rowKey: str(r.row_key),
     descNorm: str(r.desc_norm),
     seq: int(r.rowid),
   };
@@ -156,14 +159,24 @@ export class SqliteLedgerStore implements LedgerStore {
   transaction<T>(fn: () => Promise<T>): Promise<T> {
     const run = async (): Promise<T> => {
       this.db.exec('BEGIN IMMEDIATE');
+      let out: T;
       try {
-        const out = await fn();
+        out = await fn();
         this.db.exec('COMMIT');
-        return out;
       } catch (err) {
-        this.db.exec('ROLLBACK');
+        // Preserve the original error (fn's or COMMIT's): SQLite may already have rolled back
+        // (e.g. COMMIT failed), so only ROLLBACK if a transaction is still open, and never let a
+        // ROLLBACK failure mask the cause.
+        if (this.db.isTransaction) {
+          try {
+            this.db.exec('ROLLBACK');
+          } catch {
+            /* original error wins */
+          }
+        }
         throw err;
       }
+      return out;
     };
     const result = this.queue.then(run, run);
     this.queue = result.catch(() => undefined);
@@ -281,12 +294,21 @@ export class SqliteLedgerStore implements LedgerStore {
     return r ? toTxn(r) : null;
   }
 
+  async findTxnByRowKey(accountId: string, rowKey: string): Promise<LedgerTxn | null> {
+    const r = this.get(
+      'SELECT rowid, * FROM txns WHERE account_id = ? AND row_key = ? ORDER BY rowid LIMIT 1',
+      accountId,
+      rowKey
+    );
+    return r ? toTxn(r) : null;
+  }
+
   async insertTxnIfAbsent(input: NewTxn): Promise<{ txn: LedgerTxn; inserted: boolean }> {
     const id = this.newId();
     const res = this.db
       .prepare(
-        `INSERT INTO txns (id, account_id, statement_id, date, amount_cents, payee, memo, fitid, dedupe_key, desc_norm)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO txns (id, account_id, statement_id, date, amount_cents, payee, memo, fitid, dedupe_key, row_key, desc_norm)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (account_id, dedupe_key) DO NOTHING`
       )
       .run(
@@ -299,6 +321,7 @@ export class SqliteLedgerStore implements LedgerStore {
         input.memo,
         input.fitid,
         input.dedupeKey,
+        input.rowKey,
         input.descNorm
       );
     const txn = (await this.findTxnByKey(input.accountId, input.dedupeKey))!;
@@ -320,6 +343,11 @@ export class SqliteLedgerStore implements LedgerStore {
   }
 
   async linkStatementTxns(statementId: string, txnIds: readonly string[]): Promise<void> {
+    // Parity with MemoryLedgerStore: unknown statement throws even when txnIds is empty
+    // (unknown txn ids are rejected by the FOREIGN KEY on statement_txns.txn_id).
+    if (!this.get('SELECT 1 FROM statements WHERE id = ?', statementId)) {
+      throw new Error(`Unknown statement ${statementId}`);
+    }
     const r = this.get('SELECT COALESCE(MAX(ordinal) + 1, 0) AS n FROM statement_txns WHERE statement_id = ?', statementId);
     let ordinal = int(r?.n);
     const stmt = this.db.prepare('INSERT INTO statement_txns (statement_id, ordinal, txn_id) VALUES (?, ?, ?)');
