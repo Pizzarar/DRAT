@@ -19,7 +19,7 @@ function rng(seed: number): () => number {
 
 /**
  * Deterministic synthetic ledger: 6 months (Jun-Nov 2026) plus a prior-year annual charge. Contains:
- * a price hike (Streamy, Nov), a missed monthly charge (CloudBox stops after Sep), a yearly sub (PrimeShip),
+ * a price hike (Streamy, Nov), a missed monthly charge (CloudBox stops after Oct), a yearly sub (PrimeShip),
  * a biweekly series (Acme Payroll inflow), a quarterly series (SafeHome Insurance), monthly transfers,
  * a refund (ShopMart, Nov), and an overspend month (dining, Nov).
  */
@@ -37,7 +37,7 @@ export function buildFixtureLedger(seed = 42): InsightTxn[] {
     add(day(m, 1), -150000, 'Oak Street Rent', 'housing');
     add(day(m, 3), -9500, 'City Power', 'utilities');
     add(day(m, 5), m < '2026-11' ? -1299 : -1399, 'Streamy', 'subscriptions'); // price hike in Nov
-    if (m <= '2026-09') add(day(m, 8), -999, 'CloudBox', 'subscriptions'); // missed after Sep
+    if (m <= '2026-10') add(day(m, 8), -999, 'CloudBox', 'subscriptions'); // missed after Oct (still inside @import's staleness window at FIXTURE_TODAY)
     add(day(m, 10), -20000, 'To Savings', null, true);
     add(day(m, 10), 20000, 'From Checking', null, true, 'sav');
     for (const d of [4, 11, 18, 25]) add(day(m, d), -noisy(11000, 3000), 'Grocery Mart', 'groceries');

@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { detectRecurring } from '../src/detect';
+import { detectRecurring } from '@clearpath/importer';
+import { toDetectTxns, transferTxnIds } from '../src/adapt';
 import type {
   Cadence as InsightsCadence,
   RecurringSeries as InsightsRecurringSeries,
@@ -9,15 +10,17 @@ import type {
 import type { Cadence, RecurringSeries, SeriesCharge, SeriesKind } from '@clearpath/importer';
 import { reviewSubscriptions } from '../src/subscriptions';
 import { tx } from './helpers';
+import type { InsightTxn } from '../src/types';
 import { assertResolvedContract } from './walk';
 
+const detect = (t: InsightTxn[], asOf = '2026-12-06') => detectRecurring(toDetectTxns(t), { asOf, excludeTxnIds: transferTxnIds(t) });
 const series = (dates: string[], amt: number | number[], merchant = 'Netflix') =>
-  detectRecurring(dates.map((d, i) => tx(d, -(Array.isArray(amt) ? amt[i]! : amt), merchant, 'subs')));
+  detect(dates.map((d, i) => tx(d, -(Array.isArray(amt) ? amt[i]! : amt), merchant, 'subs')), dates[dates.length - 1]);
 
-describe('detectRecurring', () => {
+describe('importer detector via adapter', () => {
   it('returns the @import RecurringSeries contract (type-level)', () => {
-    const s: RecurringSeries[] = detectRecurring([]);
-    expectTypeOf(detectRecurring([])).toEqualTypeOf<RecurringSeries[]>();
+    const s: RecurringSeries[] = detect([]);
+    expectTypeOf(detect([])).toEqualTypeOf<RecurringSeries[]>();
     expectTypeOf<InsightsCadence>().toEqualTypeOf<Cadence>();
     expectTypeOf<InsightsSeriesKind>().toEqualTypeOf<SeriesKind>();
     expectTypeOf<InsightsSeriesCharge>().toEqualTypeOf<SeriesCharge>();
@@ -49,10 +52,10 @@ describe('detectRecurring', () => {
     expect(series(['2026-09-01', '2026-10-01'], 500)).toEqual([]);
     expect(series(['2026-08-01', '2026-09-01', '2026-10-01'], [1000, 2000, 1000])).toEqual([]);
     expect(series(['2026-08-01', '2026-09-01', '2026-10-01'], 500)[0]!.id).toBe(series(['2026-08-01', '2026-09-01', '2026-10-01'], 500)[0]!.id);
-    expect(detectRecurring(['2026-08-01', '2026-09-01', '2026-10-01'].map((d) => tx(d, -500, 'X', null, true)))).toEqual([]);
+    expect(detect(['2026-08-01', '2026-09-01', '2026-10-01'].map((d) => tx(d, -500, 'X', null, true)), '2026-10-02')).toEqual([]);
   });
   it('inflow -> income', () => {
-    const s = detectRecurring(['2026-08-01', '2026-08-15', '2026-08-29'].map((d) => tx(d, 200000, 'Employer', null)));
+    const s = detect(['2026-08-01', '2026-08-15', '2026-08-29'].map((d) => tx(d, 200000, 'Employer', null)), '2026-08-30');
     expect(s[0]!.kind).toBe('income');
     expect(s[0]!.cadence).toBe('biweekly');
   });
@@ -107,7 +110,7 @@ describe('reviewSubscriptions', () => {
   });
   it('skips income series and empty list', () => {
     expect(reviewSubscriptions([], '2026-11-01')).toEqual([]);
-    const inc = detectRecurring(['2026-08-01', '2026-08-15', '2026-08-29'].map((d) => tx(d, 200000, 'Employer', null)));
+    const inc = detect(['2026-08-01', '2026-08-15', '2026-08-29'].map((d) => tx(d, 200000, 'Employer', null)), '2026-08-30');
     expect(reviewSubscriptions(inc, '2026-09-01')).toEqual([]);
   });
 });

@@ -8,5 +8,5 @@ export * from './types';
 export * from './rollups';
 export * from './flags';
 export type { Cadence, RecurringSeries, SeriesCharge, SeriesKind };
-export * from './detect';
+export * from './adapt';
 export * from './subscriptions';
