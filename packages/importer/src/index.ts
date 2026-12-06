@@ -65,3 +65,8 @@ export {
 } from './parse/index.js';
 
 export type { ParseCsvOptions, ParseOfxOptions } from './parse/index.js';
+
+export { findTransfers, MAX_TRANSFER_GAP_DAYS } from './transfers.js';
+export type { DetectAccount, DetectTxn, TransferKind, TransferPair } from './transfers.js';
+export { detectRecurring, seriesId, fnv1a, AMOUNT_TOLERANCE } from './detect.js';
+export type { DetectOptions } from './detect.js';
