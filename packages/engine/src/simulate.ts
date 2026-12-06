@@ -33,6 +33,7 @@ import { cycleInterest, sortTxns, withPlannedPayment } from "./interest.js";
 import { addCents, applyBps, assertCents, assertNonNegativeBps, assertNonNegativeCents, sumCents, type Cents } from "./money.js";
 import { backInterestAtCliff, chargedApr, priorShadow, transferFee, validatePromo } from "./promo.js";
 import { derived, stated, type Resolved } from "./resolved.js";
+import { effectiveStrategy, strategyOrder, type OrderContext } from "./strategies/order.js";
 import type {
   DatedTxn,
   Debt,
@@ -41,28 +42,35 @@ import type {
   MinPaymentRule,
   MonthRow,
   Plan,
+  PriorityTarget,
   SimInput,
   SimResult,
 } from "./types.js";
 
 export const DEFAULT_MAX_MONTHS = 600;
 
-/** What an ordering strategy sees for one month (E4 plugs named strategies in here). */
-export interface OrderContext {
-  month: Month;
-  /** Debts with something owed this month, in input order. */
-  open: ReadonlyArray<{ debt: Debt; owedCents: Cents; minPaymentCents: Cents }>;
+export type { OrderContext } from "./strategies/order.js";
+
+export interface SimOptions {
+  /**
+   * Debts paid ahead of the strategy order until their `untilMonth` (the
+   * promo-cliff guard's override). Applied in list order. Default none.
+   */
+  priority?: readonly PriorityTarget[];
 }
 
 /**
- * The single seam for "which debt gets extra money first". E3: plan.order, then
- * any debts it doesn't list in input order. Returns debt ids.
+ * The single seam for "which debt gets extra money first" this month: active
+ * priority targets (month ≤ untilMonth, debt open) in list order, then the
+ * plan's strategy order. Returns every open debt id exactly once.
  */
-export function orderFor(ctx: OrderContext, plan: Plan): string[] {
-  const out: string[] = [];
+export function orderFor(ctx: OrderContext, plan: Plan, priority: readonly PriorityTarget[] = []): string[] {
   const openIds = new Set(ctx.open.map((o) => o.debt.id));
-  for (const id of plan.order) if (openIds.has(id)) out.push(id);
-  for (const o of ctx.open) if (!out.includes(o.debt.id)) out.push(o.debt.id);
+  const out: string[] = [];
+  for (const t of priority) {
+    if (openIds.has(t.debtId) && compareMonths(ctx.month, t.untilMonth) <= 0 && !out.includes(t.debtId)) out.push(t.debtId);
+  }
+  for (const id of strategyOrder(ctx, effectiveStrategy(plan))) if (!out.includes(id)) out.push(id);
   return out;
 }
 
@@ -103,10 +111,12 @@ interface Pending {
   st: DebtState;
   row: Omit<DebtMonth, "paymentCents" | "closingCents" | "backInterest" | "negativeAmortization">;
   statementCents: Cents;
+  aprBps: number;
 }
 
-export function simulate(input: SimInput, plan: Plan): SimResult {
-  validate(input, plan);
+export function simulate(input: SimInput, plan: Plan, opts: SimOptions = {}): SimResult {
+  validate(input, plan, opts);
+  const priority = (opts.priority ?? []).map((t) => ({ debtId: t.debtId, untilMonth: t.untilMonth }));
   const maxMonths = input.maxMonths ?? DEFAULT_MAX_MONTHS;
   const budget = plan.monthlyBudget.value;
 
@@ -149,15 +159,16 @@ export function simulate(input: SimInput, plan: Plan): SimResult {
       capped = true;
       break;
     }
-    months.push(simulateMonth(input, plan, budget, states, month, i));
+    months.push(simulateMonth(input, plan, priority, budget, states, month, i));
   }
 
-  return buildResult(input, plan, states, months, capped);
+  return buildResult(input, plan, priority, states, months, capped);
 }
 
 function simulateMonth(
   input: SimInput,
   plan: Plan,
+  priority: readonly PriorityTarget[],
   budget: Cents,
   states: DebtState[],
   month: Month,
@@ -217,6 +228,7 @@ function simulateMonth(
     pending.push({
       st,
       statementCents,
+      aprBps: rate.apr.value,
       row: {
         debtId: debt.id,
         openingCents: opening,
@@ -241,10 +253,15 @@ function simulateMonth(
   let extra = Math.max(0, budget - minimumsCents);
   const ctx: OrderContext = {
     month,
-    open: pending.map((p) => ({ debt: p.st.debt, owedCents: p.statementCents, minPaymentCents: p.row.minPaymentCents })),
+    open: pending.map((p) => ({
+      debt: p.st.debt,
+      owedCents: p.statementCents,
+      minPaymentCents: p.row.minPaymentCents,
+      aprBps: p.aprBps,
+    })),
   };
   const pendingById = new Map(pending.map((p) => [p.st.debt.id, p]));
-  for (const id of orderFor(ctx, plan)) {
+  for (const id of orderFor(ctx, plan, priority)) {
     if (extra <= 0) break;
     const p = pendingById.get(id);
     if (!p) continue;
@@ -302,7 +319,11 @@ function simulateMonth(
   };
 }
 
-function buildResult(input: SimInput, plan: Plan, states: DebtState[], months: MonthRow[], capped: boolean): SimResult {
+function buildResult(
+  input: SimInput,
+  plan: Plan,
+  priority: PriorityTarget[],
+  states: DebtState[], months: MonthRow[], capped: boolean): SimResult {
   const n = months.length;
   const lastMonth = n > 0 ? months[n - 1]!.month : null;
   const sum = (rs: readonly Resolved<Cents>[]) => sumCents(rs.map((r) => r.value));
@@ -387,10 +408,42 @@ function buildResult(input: SimInput, plan: Plan, states: DebtState[], months: M
     }
   }
 
-  return { startMonth: input.startMonth, months, totals, perDebt, payoffMonth, capped };
+  return {
+    startMonth: input.startMonth,
+    strategy: effectiveStrategy(plan),
+    priority,
+    months,
+    totals,
+    perDebt,
+    payoffMonth,
+    capped,
+  };
 }
 
-function validate(input: SimInput, plan: Plan): void {
+function validateStrategy(plan: Plan, ids: ReadonlySet<string>): void {
+  const lists: Array<[string, readonly string[]]> = [];
+  if (plan.order !== undefined) lists.push(["plan.order", plan.order]);
+  const s = plan.strategy;
+  if (s !== undefined) {
+    if (typeof s === "string") {
+      if (s !== "avalanche" && s !== "snowball" && s !== "cashflow") throw new RangeError(`unknown strategy "${String(s)}"`);
+    } else if (s === null || typeof s !== "object" || !Array.isArray(s.custom)) {
+      throw new RangeError("strategy must be avalanche | snowball | cashflow | {custom: string[]}");
+    } else {
+      lists.push(["strategy.custom", s.custom]);
+    }
+  }
+  for (const [name, list] of lists) {
+    const seen = new Set<string>();
+    for (const id of list) {
+      if (!ids.has(id)) throw new RangeError(`${name} references unknown debt "${id}"`);
+      if (seen.has(id)) throw new RangeError(`${name} lists "${id}" twice`);
+      seen.add(id);
+    }
+  }
+}
+
+function validate(input: SimInput, plan: Plan, opts: SimOptions): void {
   if (!isValidMonth(input.startMonth)) throw new RangeError(`startMonth "${input.startMonth}" must be YYYY-MM`);
   if (input.actualsThroughMonth !== undefined && !isValidMonth(input.actualsThroughMonth)) {
     throw new RangeError(`actualsThroughMonth "${input.actualsThroughMonth}" must be YYYY-MM`);
@@ -417,10 +470,9 @@ function validate(input: SimInput, plan: Plan): void {
     assertCents(t.amountCents, `txn ${t.id} amount`);
   }
   assertNonNegativeCents(plan.monthlyBudget.value, "monthly budget");
-  const seen = new Set<string>();
-  for (const id of plan.order) {
-    if (!ids.has(id)) throw new RangeError(`plan.order references unknown debt "${id}"`);
-    if (seen.has(id)) throw new RangeError(`plan.order lists "${id}" twice`);
-    seen.add(id);
+  validateStrategy(plan, ids);
+  for (const t of opts.priority ?? []) {
+    if (!ids.has(t.debtId)) throw new RangeError(`priority target references unknown debt "${t.debtId}"`);
+    if (!isValidMonth(t.untilMonth)) throw new RangeError(`priority target untilMonth "${t.untilMonth}" must be YYYY-MM`);
   }
 }

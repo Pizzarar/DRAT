@@ -86,11 +86,38 @@ export interface SimInput {
   maxMonths?: number;
 }
 
+/**
+ * Which open debt gets extra money first. Re-evaluated every month.
+ * - avalanche: highest APR in effect this month first (a debt in a 0% /
+ *   reduced / deferred promo ranks by the rate actually charged); ties →
+ *   smaller balance, then id.
+ * - snowball: smallest balance first; ties → higher APR in effect, then id.
+ * - cashflow: lowest balance ÷ minimum payment first (frees a minimum soonest
+ *   per dollar); ties → id. A $0 minimum ranks last.
+ * - custom: the listed ids first, then unlisted open debts in avalanche order.
+ */
+export type StrategyName = "avalanche" | "snowball" | "cashflow";
+export type Strategy = StrategyName | { custom: string[] };
+
 export interface Plan {
   /** Total paid toward debts each month (minimums + extra). */
   monthlyBudget: Resolved<Cents>;
-  /** Debt ids in the order extra money is applied. Debts not listed follow in input order. */
-  order: string[];
+  /** Extra-payment strategy. Default: `{custom: order}` when `order` is given, else avalanche. */
+  strategy?: Strategy;
+  /**
+   * Legacy (E3) form of `strategy: {custom: order}`. Ignored when `strategy` is set.
+   * Unlisted debts follow in avalanche order.
+   */
+  order?: string[];
+}
+
+/**
+ * A debt that gets the extra payment ahead of the strategy order through
+ * `untilMonth` (inclusive) while it owes anything (E4 promo-cliff guard).
+ */
+export interface PriorityTarget {
+  debtId: string;
+  untilMonth: Month;
 }
 
 export interface DebtMonth {
@@ -151,6 +178,10 @@ export interface SimTotals {
 
 export interface SimResult {
   startMonth: Month;
+  /** The strategy that ordered extra payments (plan.strategy, or the default). */
+  strategy: Strategy;
+  /** Priority targets that ran ahead of the strategy (promo-cliff guard), in order. */
+  priority: PriorityTarget[];
   months: MonthRow[];
   totals: SimTotals;
   perDebt: DebtTotals[];
