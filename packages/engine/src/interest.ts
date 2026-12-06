@@ -67,12 +67,8 @@ export function cycleInterest(args: CycleInterestArgs): Resolved<Cents> {
     return derived(value, formula, [opening, apr], labelOpt);
   }
   return assumed(value, {
-    label: `${args.label ?? `Interest ${month}`} (assumed: no dated transactions, balance held at the opening balance all cycle)`,
+    label: `${args.label ?? `Interest ${month}`} (assumed: no dated transactions, balance held at the opening balance all cycle; ${formula})`,
     from: unionRefs([opening, apr]),
-    math: {
-      formula: `${formula}; assumes the balance stayed constant (no dated transactions for ${month})`,
-      inputs: [opening, apr],
-    },
   });
 }
 

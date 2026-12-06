@@ -12,14 +12,16 @@
       "import": "./dist/index.js"
     }
   },
-  "packageManager": "pnpm@12.26.0",
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json"
   },
+  "dependencies": {
+    "@clearpath/contract": "workspace:*"
+  },
   "devDependencies": {
-    "typescript": "^5.9.0",
+    "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
 }
