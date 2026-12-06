@@ -23,7 +23,7 @@
  * The result is rounded half-even once (one posting).
  */
 import { daysInMonth, parseDate, type Month } from "./calendar.js";
-import { BPS_PER_UNIT, DAYS_PER_YEAR, assertCents, assertNonNegativeBps, divHalfEven, type Bps, type Cents } from "./money.js";
+import { BPS_PER_UNIT, DAYS_PER_YEAR, assertCents, assertNonNegativeBps, assertNonNegativeCents, divHalfEven, type Bps, type Cents } from "./money.js";
 import { assumed, derived, stated, type Resolved } from "./resolved.js";
 import type { DatedTxn } from "./types.js";
 
@@ -73,8 +73,7 @@ export function cycleInterest(args: CycleInterestArgs): Resolved<Cents> {
     return derived(value, `${FORMULA_ADB} (${days} days)`, [opening, apr, ...txnInputs], labelOpt);
   }
 
-  const basisCents = Math.max(0, opening.value);
-  const value = divHalfEven(BigInt(basisCents) * BigInt(apr.value) * BigInt(days), DENOM);
+  const value = constBalanceInterest(Math.max(0, opening.value), apr.value, days);
   const formula = `${FORMULA_CONST} (${days} days)`;
   // A projected cycle, or a 0% APR (0 whatever the balance did), is not a guess.
   if ((args.basis ?? "observed") === "projected" || apr.value === 0) {
@@ -85,13 +84,23 @@ export function cycleInterest(args: CycleInterestArgs): Resolved<Cents> {
 }
 
 /**
+ * Constant-balance cycle interest: balance × APR ÷ 365 × days, rounded half-even
+ * once. A balance ≤ 0 accrues 0. Shared by cycleInterest and the E6 closed-form
+ * balance-basis impact (asks.ts).
+ */
+export function constBalanceInterest(balanceCents: Cents, aprBps: Bps, days: number): Cents {
+  if (balanceCents <= 0) return 0;
+  return divHalfEven(BigInt(balanceCents) * BigInt(aprBps) * BigInt(days), DENOM);
+}
+
+/**
  * The assumed balance basis of an observed constant-balance cycle. No math
  * (Core's contract types `math` as never on assumed values); provenance is the
  * opening balance's refs.
  */
 export function balanceBasis(opening: Resolved<Cents>, plannedPaymentCents?: Cents): Resolved<Cents> {
   const hi = Math.max(0, opening.value);
-  const lo = plannedPaymentCents === undefined ? 0 : Math.max(0, hi - assertCents(plannedPaymentCents, "planned payment"));
+  const lo = plannedPaymentCents === undefined ? 0 : Math.max(0, hi - assertNonNegativeCents(plannedPaymentCents, "planned payment"));
   return assumed(hi, { label: BASIS_LABEL, range: { lo, hi }, from: opening.from ?? [] });
 }
 
@@ -106,7 +115,7 @@ export function withPlannedPayment(r: Resolved<Cents>, paymentCents: Cents): Res
   const idx = inputs.findIndex((x) => x.source === "assumed" && x.label === BASIS_LABEL);
   if (idx < 0) return r;
   const basis = inputs[idx] as Resolved<Cents>;
-  const lo = Math.max(0, basis.value - assertCents(paymentCents, "planned payment"));
+  const lo = Math.max(0, basis.value - assertNonNegativeCents(paymentCents, "planned payment"));
   const next = [...inputs];
   next[idx] = assumed(basis.value, { label: BASIS_LABEL, range: { lo, hi: basis.value }, from: basis.from ?? [] });
   const opts = r.label === undefined ? {} : { label: r.label };
