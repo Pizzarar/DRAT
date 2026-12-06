@@ -1,6 +1,12 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { detectRecurring } from '../src/detect';
-import type { RecurringSeries } from '../src/recurring-contract';
+import type {
+  Cadence as InsightsCadence,
+  RecurringSeries as InsightsRecurringSeries,
+  SeriesCharge as InsightsSeriesCharge,
+  SeriesKind as InsightsSeriesKind,
+} from '../src/index';
+import type { Cadence, RecurringSeries, SeriesCharge, SeriesKind } from '@clearpath/importer';
 import { reviewSubscriptions } from '../src/subscriptions';
 import { tx } from './helpers';
 import { assertResolvedContract } from './walk';
@@ -12,6 +18,10 @@ describe('detectRecurring', () => {
   it('returns the @import RecurringSeries contract (type-level)', () => {
     const s: RecurringSeries[] = detectRecurring([]);
     expectTypeOf(detectRecurring([])).toEqualTypeOf<RecurringSeries[]>();
+    expectTypeOf<InsightsCadence>().toEqualTypeOf<Cadence>();
+    expectTypeOf<InsightsSeriesKind>().toEqualTypeOf<SeriesKind>();
+    expectTypeOf<InsightsSeriesCharge>().toEqualTypeOf<SeriesCharge>();
+    expectTypeOf<InsightsRecurringSeries>().toEqualTypeOf<RecurringSeries>();
     expect(s).toEqual([]);
   });
   const cases: [string, string[], string][] = [

@@ -16,6 +16,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@clearpath/contract": "workspace:*"
+    "@clearpath/contract": "workspace:*",
+    "@clearpath/importer": "workspace:*"
   }
 }
