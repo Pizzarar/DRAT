@@ -1,5 +1,7 @@
 # PLAN_INGEST — statement import + shared ledger (v1)
 
+> **SUPERSEDED 2026-12-06:** owner locked stack = Tauri 2 + Svelte + TS (hub, 03:43Z). Python plan on hold, and @import owns statement parsing. Notes sent to Import Buddy.
+
 Lane: @ingest · Buddy: Ingest · Lead: (spawned at handoff, see brief) · 2026-12-06
 
 ## Idea

@@ -1,6 +1,6 @@
 {
   "laneId": "spend-insights",
-  "updatedAt": "2026-12-06T03:45:17.525Z",
+  "updatedAt": "2026-12-06T03:55:13.678Z",
   "units": [
     {
       "id": "SI-ADAPT",
@@ -8,6 +8,22 @@
       "files": [],
       "doneCheck": "",
       "status": "blocked"
+    },
+    {
+      "id": "SI-V1",
+      "goal": "SI-1..SI-5 packages/insights + Resolved<T> + demo",
+      "files": [],
+      "doneCheck": "cd packages/insights && npm ci && npm test && npm run typecheck && npm run demo",
+      "status": "done",
+      "branch": "spend-insights-v1",
+      "commit": "49c8867"
+    },
+    {
+      "id": "SI-HARDEN",
+      "goal": "reviewSubscriptions: guard previous charge 0 (pctBp Infinity, review M1) + 2 low review findings (rollups.ts:21, detect.ts)",
+      "files": [],
+      "doneCheck": "",
+      "status": "todo"
     }
   ]
 }

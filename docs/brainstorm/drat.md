@@ -31,7 +31,13 @@
 - (none recorded yet)
 
 ## Teams
-- (none yet: one line per Team, state + current block)
+- @core-2: M0 re-planned Tauri 2 + Android (Rust vault); lead re-steered. Owns schema + contract + Resolved<T> = {value, source, range?:{lo,hi}, from?: SourceRef[], math?:{formula, inputs}}; derived requires math. needs-you: repo is public.
+- @import: plan rev 2 TS (packages/importer), Python only tools/synth. Aligned.
+- @engine: lead running M3 (TS, aligned). money-plan merged in by Overlord; leftover Money Plan Buddy to retire.
+- @ux: plan v2 Tauri full-mobile mutations. Aligned.
+- @spend-insights: kept as TS insights layer (rollups, overspend, subscription review); categorizer stays @import.
+- @ingest: on hold, 0 commits, notes handed to @import. Merge into @import awaiting owner OK.
+- @bugs-2: idle until code exists.
 
 ## Unsplit threads
-- Proposed lanes (awaiting owner confirm): Core (Tauri 2 desktop+mobile shell, encrypted storage, facts schema w/ UUIDs, API contract, master SPEC), Import (TS parsers + detection + Python synthetic fixtures), Engine (TS pure math), UX (responsive Svelte, phone + desktop). Sync (Wi-Fi QR pairing, fact merge) starts once Core schema lands.
+- (spun off) Proposed lanes: Core (Tauri 2 desktop+mobile shell, encrypted storage, facts schema w/ UUIDs, API contract, master SPEC), Import (TS parsers + detection + Python synthetic fixtures), Engine (TS pure math), UX (responsive Svelte, phone + desktop). Sync (Wi-Fi QR pairing, fact merge) starts once Core schema lands.

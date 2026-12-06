@@ -1,15 +1,24 @@
 {
   "laneId": "ux",
-  "updatedAt": "2026-12-06T03:45:00.453Z",
+  "updatedAt": "2026-12-06T03:53:30.034Z",
   "units": [
     {
       "id": "UX-RPC-SWAP",
       "goal": "Replace ui mock RPC client with @core-2 contract once published (follow-up for PLAN_UX_M4 B1/B3 workaround)",
       "files": [
-        "ui/src/lib/rpc/client.ts"
+        "packages/ui/src/lib/rpc/client.ts"
       ],
       "doneCheck": "",
       "status": "blocked"
+    },
+    {
+      "id": "UX-M4-B1",
+      "goal": "Scaffold + mock RPC + fixtures",
+      "files": [],
+      "doneCheck": "",
+      "status": "running",
+      "branch": "ux-m4-b1",
+      "commit": "5afdf5f"
     }
   ]
 }
