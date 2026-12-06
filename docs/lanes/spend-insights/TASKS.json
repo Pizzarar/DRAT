@@ -1,14 +1,15 @@
 {
   "laneId": "spend-insights",
-  "updatedAt": "2026-12-06T04:47:37.240Z",
+  "updatedAt": "2026-12-06T05:04:15.299Z",
   "units": [
     {
       "id": "SI-ADAPT",
       "goal": "SI-ADAPT-2: import RecurringSeries types from @clearpath/importer (workspace:*), delete recurring-contract.ts",
       "files": [],
       "doneCheck": "",
-      "status": "running",
-      "branch": "si-adapt-import"
+      "status": "done",
+      "branch": "si-adapt-import",
+      "commit": "7e102ca"
     },
     {
       "id": "SI-V1",
@@ -42,14 +43,25 @@
       "goal": "delete fallback detect.ts once @import block E detector lands; demo/fixtures use @import detector",
       "files": [],
       "doneCheck": "",
-      "status": "blocked"
+      "status": "running",
+      "branch": "si-adapt-detect",
+      "commit": "6b09285"
     },
     {
       "id": "SI-ADAPT-2-WA",
-      "goal": "drop /// reference to importer env.d.ts + restore types:[node] once @import exports ./types subpath",
+      "goal": "drop /// env.d.ts reference, restore node types, remove declare console; import types from '@clearpath/importer/types'. Unblocks when @import block F (IMPORT-TYPES-SUBPATH) merges",
       "files": [],
       "doneCheck": "",
       "status": "blocked"
+    },
+    {
+      "id": "SI-ADAPT-3-NIT",
+      "goal": "withDisplayMerchants: trim merchant, blank -> series.merchant fallback + test (Low, rn-3fd2f7b6ebc3); ride with SI-ADAPT-2-WA",
+      "files": [
+        "packages/insights/src/adapt.ts"
+      ],
+      "doneCheck": "",
+      "status": "todo"
     }
   ]
 }

@@ -21,12 +21,11 @@
 ## Decided (cont.)
 - (auto) Unknown APR default 24%, range 10–36%. Demo runs via tsx devDep. Merge gate adds a scratch-merge of main + frozen install + `pnpm -r typecheck/test`.
 
+- (auto) Questions (asks) are measured against the least-interest plan only; a guessed balance that matters only under a user-chosen strategy won't produce a question (accepted for v1, review rn-259fb4ca4a09).
+
 ## Open
-- (none blocking) RPC wrapping is owned by `@core-2`.
+- None. Parked: idea-1610 (code comment, Low). RPC wrapping is owned by `@core-2`.
 
 
 ## In flight
-- Lead rn-181600111243. On main: E1–E3 cc07b34, E1b b763379, E4–E5 cbcc1c5.
-- On branch engine-m3 (not merged): E6 a395d6f + E4–E5 lows 34c7db3, E7 demo 8cd3ab6. Waiting on the lead's Gemini review → merge.
-- Buddy ran the demo in the worktree (`pnpm run demo -- fixtures/promo-cliff.json`): ledger, strategy comparison, goal answers and asks all printed.
-- After E6–E7 merge, nothing Open → post looks-done.
+- None. Plan E1–E7 + follow-ups merged; final main 6d2a868 (engine 415 tests). Tryable: `cd packages/engine && pnpm demo fixtures/promo-cliff.json`. Looks-done posted 2026-12-06.

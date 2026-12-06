@@ -5,7 +5,7 @@
 ## Who's here
 - Brainstorm: UX
 - Lead: UX Lead · M4 screens
-- Workers: 2
+- Workers: 1
 
 ## Done when
 - Clearpath Svelte UI ships onboarding + the main tabs + "Show the math" on every number, reading Core's RPC contract, usable on PC and reusable as the phone viewer.
@@ -24,4 +24,4 @@
 - @money-plan split note sits in idea-1597 (routed to engine); recheck when @money-plan gets a Buddy.
 
 ## In flight
-- Lead rn-31bd015f5211. MERGED local main: B1 5b4d896, UX-CONTRACT-SWAP 5529bf6, B2 96942de. B3 1503d16 final review running. B4‖B5 started on B3 tip (B4 adds mock setCardFact for 'fix this'; Core told, in UX-RPC-SWAP list). 390/1280 screenshots + UX Review at phase end. Merge gate: frozen-lockfile + pnpm -r typecheck. ui local TS ^6 -> UX-TS7.
+- Lead rn-31bd015f5211. M4 B1-B5 ALL MERGED on local main (B1 5b4d896, swap 5529bf6, B2 96942de, B3 cd67dc2, B4 03e0478, B5 5877cb6; 71 tests). UX Review rn-87b92563768d running (390/1280 crops, mobile interactions). Follow-ups: UX-RPC-SWAP, UX-TS7, UX-NITS-B3, UX-TXN-SCOPE. Nothing pushed.

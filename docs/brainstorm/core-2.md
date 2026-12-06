@@ -21,7 +21,7 @@
 - 2026-12-06 (auto) Svelte packages (app, packages/ui) keep a local typescript ^6.0.3 (svelte-check 4.7.9 crashes on TS7); all else on root ^7.0.2. Revisit under UX-TS7.
 
 ## Open
-- After M0: M1 = master SPEC.md + facts schema v0 (UUIDv7, append-only, LWW overrides) + RPC contract (incl. `sources.describe` {refs}→Record<'kind:id',string>, unknown→'<kind> (missing)', UX ask; plus UX write methods from vs task UX-RPC-SWAP: import, resolveQueueCard, getDebtPlan, setTxnCategory, setCategoryRule (@import owns logic), updateGoal, setCardFact → fact rows). LAN sync/QR pairing block later.
+- After M0: M1 = master SPEC.md + facts schema v0 (UUIDv7, append-only, LWW overrides) + RPC contract (incl. `sources.describe` {refs}→Record<'kind:id',string>, unknown→'<kind> (missing)', UX ask; plus UX write methods from vs task UX-RPC-SWAP: import, resolveQueueCard, getDebtPlan, setTxnCategory, setCategoryRule (@import owns logic), updateGoal, setCardFact, setExtraBudgetFact → fact rows). LAN sync/QR pairing block later.
 - Fallback if Tauri Android fails: Capacitor + TS vault.
 
 ## In flight

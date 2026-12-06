@@ -1,6 +1,6 @@
 {
   "laneId": "import",
-  "updatedAt": "2026-12-06T04:46:42.355Z",
+  "updatedAt": "2026-12-06T05:01:46.527Z",
   "units": [
     {
       "id": "IMPORT-STORE-SWAP",
@@ -61,7 +61,7 @@
       "goal": "LedgerStore (memory + node:sqlite in cli/), 3-layer dedupe, chain reconcile w/ Resolved gap",
       "files": [],
       "doneCheck": "",
-      "status": "running",
+      "status": "done",
       "branch": "import-c-ledger",
       "commit": "ecb00a1"
     },
@@ -70,7 +70,7 @@
       "goal": "merchant normalization + categoryOf Resolved + default generic rules + learned always rules",
       "files": [],
       "doneCheck": "",
-      "status": "blocked",
+      "status": "running",
       "branch": "import-d-categorize",
       "commit": "f7cbafd"
     },
@@ -81,7 +81,7 @@
         "tools/synth"
       ],
       "doneCheck": "",
-      "status": "running",
+      "status": "done",
       "branch": "import-synth-nits"
     },
     {
@@ -89,7 +89,7 @@
       "goal": "transfers + recurring/income/debt detection, RecurringSeries contract, P/R>=0.95",
       "files": [],
       "doneCheck": "",
-      "status": "running",
+      "status": "done",
       "branch": "import-e-detect",
       "commit": "89a8eed"
     },
@@ -108,6 +108,20 @@
       "files": [],
       "doneCheck": "",
       "status": "todo"
+    },
+    {
+      "id": "IMPORT-F",
+      "goal": "",
+      "files": [],
+      "doneCheck": "",
+      "status": "running"
+    },
+    {
+      "id": "IMPORT-TYPES-SUBPATH",
+      "goal": "",
+      "files": [],
+      "doneCheck": "",
+      "status": "running"
     }
   ]
 }

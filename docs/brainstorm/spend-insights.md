@@ -26,9 +26,10 @@
 - Merges: lead can't merge into dirty main checkout → Overlord does --no-ff merges. Push to origin (repo is PUBLIC) = owner decision, in Overlord needs-you.
 
 ## Open
-- SI-ADAPT-2: blocked until @import lands packages/importer/src/types.ts (Import Buddy asked to ping lead rn-25b5bd8cd30e).
+- SI-ADAPT-3: delete fallback detect.ts once @import block E detector merges.
+- SI-ADAPT-2-WA: drop /// reference to importer env.d.ts once @import exports ./types subpath (idea-1609).
 - Owner: push main to public origin? Sweep merged worktrees (spend-insights-v1, -harden)?
 - Correction "always" rule (lean: prompt, pre-ticked) relayed to @import/@ux.
 
 ## In flight
-- Idle. SI-ADAPT-1 merged main ff9aaa1 (insights 44/44, pnpm -r typecheck clean). SI-ADAPT-2 waits on @import packages/importer/src/types.ts; then ping lead rn-25b5bd8cd30e.
+- Idle. SI-ADAPT-2 merged main 7e102ca (RecurringSeries from @clearpath/importer). Ping lead rn-25b5bd8cd30e when @import block E or ./types subpath lands.

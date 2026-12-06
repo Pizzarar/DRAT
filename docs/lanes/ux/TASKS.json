@@ -1,10 +1,10 @@
 {
   "laneId": "ux",
-  "updatedAt": "2026-12-06T04:39:31.240Z",
+  "updatedAt": "2026-12-06T05:00:57.620Z",
   "units": [
     {
       "id": "UX-RPC-SWAP",
-      "goal": "Replace packages/ui mock RPC client with Core's real RPC. Methods UX needs beyond reads: sources.describe (Core M1), import(File[]), resolveQueueCard, getDebtPlan({goal,extraPaymentCents,payFirstDebtId}), setTxnCategory, setCategoryRule (@import rule), updateGoal, setCardFact(cardId,{aprBps?,minPaymentCents?,promoEndsOn?}) -> source user / SourceRef fact.",
+      "goal": "Replace packages/ui mock RPC client with Core's real RPC. Write methods: sources.describe (Core M1), import(File[]), resolveQueueCard, getDebtPlan({goal,extraPaymentCents,payFirstDebtId}), setTxnCategory, setCategoryRule (@import rule), updateGoal, setCardFact(cardId,{aprBps?,minPaymentCents?,promoEndsOn?}), setExtraBudgetFact -> source user / SourceRef fact.",
       "files": [
         "packages/ui/src/lib/rpc/client.ts"
       ],
@@ -38,6 +38,25 @@
       "goal": "packages/ui: drop local typescript ^6 pin once svelte-check supports TS 7 (workaround from UX-CONTRACT-SWAP 9b9e880)",
       "files": [
         "packages/ui/package.json"
+      ],
+      "doneCheck": "",
+      "status": "blocked"
+    },
+    {
+      "id": "UX-NITS-B3",
+      "goal": "B3 review lows: keep #/dev/num route string out of prod bundle; assert passphrase fields cleared after createVault.",
+      "files": [
+        "packages/ui/src/App.svelte",
+        "packages/ui/src/routes/FirstRun.svelte"
+      ],
+      "doneCheck": "",
+      "status": "todo"
+    },
+    {
+      "id": "UX-TXN-SCOPE",
+      "goal": "UX-RPC-SWAP follow-up: Spending fetches unbounded getTransactions() and filters client-side; scope to month (pass summary.month or Core returns month txns with getSpending)",
+      "files": [
+        "packages/ui/src/routes/Spending.svelte"
       ],
       "doneCheck": "",
       "status": "blocked"

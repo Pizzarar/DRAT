@@ -5,7 +5,7 @@
 ## Who's here
 - Brainstorm: Import
 - Lead: Import Lead
-- Workers: 2
+- Workers: 0
 
 ## Done when
 - Tryable build: `npx tsx packages/importer/cli synth|import|review` runs end-to-end on shared fixtures (OFX/QFX/CSV in, deduped + reconciled ledger, categories/transfers/recurring report out), all blocks of docs/PLAN_IMPORT_M1.md PASS + merged.
@@ -25,12 +25,16 @@
 - IMPORT-STORE-SWAP / IMPORT-SCHEMA-ADAPT once `@core-2` publishes storage API + schema v0.
 - M2 idea: decimal-comma amounts (`1.234,56`) via a CSV profile `decimalSeparator` option; M1 rejects them loudly.
 - IMPORT-SYNTH-NITS (A review low findings), lead-owned.
+- CSV-created accounts need their type asked in the wizard → sent to @ux inbox.
 - M2: PDF statements, UI wizard screens (with Core/UX).
 
 ## In flight
-- Lead rn-5f8b3825306d; Buddy watch w-f4de5377.
+- Lead rn-5f8b3825306d; Buddy watch w-2e880819.
+- SI-ADAPT-2 merged on main (7e102ca): @spend-insights consumes our RecurringSeries.
 - A PASS, merged b977ec4 (nits → IMPORT-SYNTH-NITS).
 - B PASS, merged b76ab99 (types.ts/RecurringSeries; IMPORT-CONTRACT-SWAP done; lows → IMPORT-PARSE-NITS). Hash forwarded to SI lead rn-25b5bd8cd30e.
-- C re-review FAIL 1H/1M on 39dba70 (reordered identical same-day charges dropped; skipped row still 'verified') → Imp20 fixing (FITID first; Buddy lean: multiset counting for no-FITID rows).
-- D: realistic synth payees 9a2d333 in review (Imp21); then re-measure categorizer vs 95%.
-- E fix d66f1cb re-review FAIL 2/2/2 (blended typical, erratic amounts chained, outlier drops series, unstable ids) → Imp18 round 2 (Buddy lean: step = level held ≥2 charges; single off-level = outlier kept). Open lows → IMPORT-DETECT-NITS (false transfer pairs → review item; series names).
+- Synth realism PASS (IMPORT-SYNTH-NITS), merged a077a07, review Imp21 PASS 0/0/0.
+- C PASS, merged e41372c (tip 9ca7e91), review Imp24 PASS 0/0/0 (multiset dedupe).
+- D fix d008d8e (all 5 findings; 748/748, 0/14 FP, 0 splits, 179 tests) → re-review Imp26. Then F wires D.
+- F cabc172: E wired (176 tests; e2e checks 36 transfers / 14 series); `--type acct=credit_card` for CSV-only accounts. Waits on D merge, then one review + clean-checkout try-it run.
+- E PASS, merged a6b2d55 (tip eaec9d3), review Imp25 PASS 0/1/1 + delta PASS 0/0/0 (level model; SI hike test). Lows → IMPORT-DETECT-NITS.
