@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import ImportStep from '../lib/components/ImportStep.svelte';
   import { rpc } from '../lib/rpc/client';
 
@@ -9,8 +10,10 @@
   let { onComplete }: Props = $props();
 
   const MIN_PASSPHRASE_LEN = 8;
+  const ERROR_ID = 'passphrase-validation-error';
 
   let step = $state<1 | 2 | 3>(1);
+  let stepHeading = $state<HTMLHeadingElement | null>(null);
 
   // Step 1 state
   let passphrase = $state('');
@@ -33,6 +36,12 @@
     return recoveryKey.split('-');
   });
 
+  async function advanceToStep(next: 2 | 3) {
+    step = next;
+    await tick();
+    stepHeading?.focus();
+  }
+
   async function submitPassphrase(event: SubmitEvent) {
     event.preventDefault();
     if (passphrase.length < MIN_PASSPHRASE_LEN) {
@@ -48,8 +57,11 @@
     creating = true;
     try {
       const res = await rpc.createVault(passphrase);
+      passphrase = '';
+      confirmPassphrase = '';
+      showPassphrase = false;
       recoveryKey = res.recoveryKey;
-      step = 2;
+      await advanceToStep(2);
     } catch (err) {
       validationError = err instanceof Error ? err.message : 'Unable to create vault.';
     } finally {
@@ -85,9 +97,9 @@
     }
   }
 
-  function continueFromRecovery() {
+  async function continueFromRecovery() {
     if (!savedKey) return;
-    step = 3;
+    await advanceToStep(3);
   }
 </script>
 
@@ -104,7 +116,7 @@
 
     {#if step === 1}
       <form class="step-body" onsubmit={submitPassphrase} novalidate>
-        <h2>Create a passphrase</h2>
+        <h2 class="step-heading" tabindex="-1" bind:this={stepHeading}>Create a passphrase</h2>
         <p class="calm-notice">
           Local preview mode: this step is an in-memory mock until Core storage lands—no real encryption is performed yet.
         </p>
@@ -116,6 +128,9 @@
             type={showPassphrase ? 'text' : 'password'}
             autocomplete="new-password"
             bind:value={passphrase}
+            {...(validationError
+              ? { 'aria-describedby': ERROR_ID, 'aria-invalid': 'true' as const }
+              : {})}
             oninput={() => (validationError = null)}
           />
         </div>
@@ -127,6 +142,9 @@
             type={showPassphrase ? 'text' : 'password'}
             autocomplete="new-password"
             bind:value={confirmPassphrase}
+            {...(validationError
+              ? { 'aria-describedby': ERROR_ID, 'aria-invalid': 'true' as const }
+              : {})}
             oninput={() => (validationError = null)}
           />
         </div>
@@ -143,7 +161,7 @@
         </div>
 
         {#if validationError}
-          <p class="validation-error" role="alert">{validationError}</p>
+          <p id={ERROR_ID} class="validation-error" role="alert">{validationError}</p>
         {/if}
 
         <button type="submit" class="btn btn-primary" disabled={creating}>
@@ -152,7 +170,9 @@
       </form>
     {:else if step === 2}
       <section class="step-body" aria-labelledby="recovery-heading">
-        <h2 id="recovery-heading">Save your recovery key</h2>
+        <h2 id="recovery-heading" class="step-heading" tabindex="-1" bind:this={stepHeading}>
+          Save your recovery key
+        </h2>
         <p class="calm-notice">
           Keep this key somewhere safe offline. In the full app, it unlocks your vault if you forget your passphrase.
         </p>
@@ -191,7 +211,9 @@
       </section>
     {:else}
       <section class="step-body" aria-labelledby="import-heading">
-        <h2 id="import-heading">Import statements</h2>
+        <h2 id="import-heading" class="step-heading" tabindex="-1" bind:this={stepHeading}>
+          Import statements
+        </h2>
         <ImportStep
           allowSampleSkip={true}
           continueLabel="Continue to Home"
@@ -250,6 +272,16 @@
     font-size: 1.125rem;
   }
 
+  .step-heading:focus {
+    outline: none;
+  }
+
+  .step-heading:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius);
+  }
+
   .welcome-sub {
     margin: 0;
     color: var(--color-text-muted);
@@ -301,6 +333,10 @@
     border-radius: var(--radius);
     background: var(--color-surface);
     font-size: 1rem;
+  }
+
+  .field input[aria-invalid='true'] {
+    border-color: var(--color-danger);
   }
 
   .toggle-row,

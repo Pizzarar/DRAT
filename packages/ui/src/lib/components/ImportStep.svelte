@@ -21,7 +21,14 @@
   let result = $state<ImportResult | null>(null);
   let sourceKind = $state<'files' | 'sample' | null>(null);
 
+  function handleFileClick(event: MouseEvent) {
+    if (busy) {
+      event.preventDefault();
+    }
+  }
+
   async function handleFileChange(event: Event) {
+    if (busy) return;
     const input = event.currentTarget as HTMLInputElement;
     const picked = input.files ? Array.from(input.files) : [];
     if (picked.length === 0) return;
@@ -40,6 +47,7 @@
   }
 
   async function handleSampleSkip() {
+    if (busy) return;
     busy = true;
     errorMsg = null;
     try {
@@ -66,12 +74,14 @@
 
   <div class="import-actions">
     <div class="file-picker">
+      <!-- Keep input enabled while busy (using aria-disabled + handler guards) so focus is not lost -->
       <input
         id={inputId}
         class="file-input"
         type="file"
         multiple
-        disabled={busy}
+        {...(busy ? { 'aria-disabled': 'true' as const } : {})}
+        onclick={handleFileClick}
         onchange={handleFileChange}
       />
       <label for={inputId} class="btn btn-secondary file-label" class:is-disabled={busy}>
@@ -95,49 +105,50 @@
     <p class="error-banner" role="alert">{errorMsg}</p>
   {/if}
 
-  {#if result}
-    <section class="summary-card" aria-label="Import summary">
-      <h3 class="summary-title">
-        {sourceKind === 'sample' ? 'Sample statements loaded' : 'Import complete'}
-      </h3>
-      <dl class="summary-grid">
-        <div class="summary-stat">
-          <dt>Files</dt>
-          <dd>{result.files}</dd>
-        </div>
-        <div class="summary-stat">
-          <dt>Accounts</dt>
-          <dd>{result.accounts}</dd>
-        </div>
-        <div class="summary-stat">
-          <dt>Transactions</dt>
-          <dd>{result.transactions}</dd>
-        </div>
-      </dl>
-      {#if result.newQueueCards.length > 0}
-        <p class="summary-note">
-          Added {result.newQueueCards.length} review item{result.newQueueCards.length === 1 ? '' : 's'} to your Home queue.
-        </p>
-      {/if}
+  <div class="import-status" role="status" aria-live="polite">
+    {#if result}
+      <section class="summary-card" aria-label="Import summary">
+        <h3 class="summary-title">
+          {sourceKind === 'sample' ? 'Sample statements loaded' : 'Import complete'}
+        </h3>
+        <dl class="summary-grid">
+          <div class="summary-stat">
+            <dt>Files</dt>
+            <dd>{result.files}</dd>
+          </div>
+          <div class="summary-stat">
+            <dt>Accounts</dt>
+            <dd>{result.accounts}</dd>
+          </div>
+          <div class="summary-stat">
+            <dt>Transactions</dt>
+            <dd>{result.transactions}</dd>
+          </div>
+        </dl>
+        {#if result.newQueueCards.length > 0}
+          <p class="summary-note">
+            Added {result.newQueueCards.length} review item{result.newQueueCards.length === 1 ? '' : 's'} to your Home queue.
+          </p>
+        {/if}
 
-      {#if onContinue}
-        <button type="button" class="btn btn-primary summary-continue" onclick={onContinue}>
-          {continueLabel}
-        </button>
-      {/if}
-    </section>
-  {/if}
+        {#if onContinue}
+          <button type="button" class="btn btn-primary summary-continue" onclick={onContinue}>
+            {continueLabel}
+          </button>
+        {/if}
+      </section>
+    {/if}
+  </div>
 </div>
 
 <style>
   .import-step {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
   }
 
   .import-copy {
-    margin: 0;
+    margin: 0 0 var(--space-4);
     color: var(--color-text-muted);
   }
 
@@ -210,7 +221,7 @@
   }
 
   .error-banner {
-    margin: 0;
+    margin: var(--space-4) 0 0;
     padding: var(--space-3);
     border-radius: var(--radius);
     background: var(--color-danger-bg);
@@ -219,7 +230,12 @@
     font-size: 0.875rem;
   }
 
+  .import-status {
+    min-height: 0;
+  }
+
   .summary-card {
+    margin-top: var(--space-4);
     padding: var(--space-4);
     border-radius: var(--radius);
     background: var(--color-surface-muted);
