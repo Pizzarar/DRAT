@@ -13,6 +13,7 @@
 ## Decided
 - 2026-12-06 (auto, Crunch): Scope narrowed: @import owns categorizer/normalization/recurring detection (hub lane list). This lane = pure-TS insights on top: rollups, top merchants, overspend flags, subscription review. Plan: docs/plans/PLAN_spend-insights-v1.md
 - (auto) Overspend = >1.25× median of prior 3 months (≥$25 delta) or over user cap; flags carry the math.
+- 2026-12-06 PLAN_spend-insights-v1 PASS all blocks; merged to main e15b8b5 (lead reran on main: 37/37, typecheck clean, demo OK). Tryable build reached.
 - 2026-12-06 Overlord confirmed the scope line; @import will publish RecurringSeries shape early for SI-ADAPT.
 - 2026-12-06 Overlord ruling: shared Resolved<T> {value, source, range?{lo,hi}, from?, math?}; derived MUST carry math. Core owns it; local copy until published.
 - Core owns pnpm root + @clearpath/contract (Resolved<T>); SI = @clearpath/insights workspace, swaps import at SI-ADAPT.
@@ -24,4 +25,5 @@
 - Correction "always" rule (lean: prompt, pre-ticked) relayed to @import/@ux.
 
 ## In flight
-- Spend Insights Lead rn-25b5bd8cd30e: tip 49c8867 (fixes verified, audit 0, 37 tests) under Gemini Review rn-9240aac89b02 → vs verdict → merge.
+- v1 MERGED to local main e15b8b5 (Gemini PASS @49c8867, vs verdict 0). Not pushed: Overlord needs-you (origin is PUBLIC).
+- SI-HARDEN 0ad1e51 on spend-insights-harden (44 tests, audit 0) under Gemini Review rn-96453b692355 → Overlord merge.

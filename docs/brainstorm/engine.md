@@ -5,7 +5,7 @@
 ## Who's here
 - Brainstorm: Engine
 - Lead: Engine Lead · M3 math core
-- Workers: 1
+- Workers: 0
 
 ## Done when
 - E1–E7 of `docs/PLAN_ENGINE_M3.md` merged to main with reviewer PASS, and `npm run demo -- fixtures/promo-cliff.json` (in packages/engine) prints the ledger, the strategy comparison and the asks.

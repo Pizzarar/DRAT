@@ -1,6 +1,6 @@
 {
   "laneId": "spend-insights",
-  "updatedAt": "2026-12-06T03:55:13.678Z",
+  "updatedAt": "2026-12-06T03:55:35.554Z",
   "units": [
     {
       "id": "SI-ADAPT",
@@ -23,7 +23,8 @@
       "goal": "reviewSubscriptions: guard previous charge 0 (pctBp Infinity, review M1) + 2 low review findings (rollups.ts:21, detect.ts)",
       "files": [],
       "doneCheck": "",
-      "status": "todo"
+      "status": "running",
+      "branch": "spend-insights-harden"
     }
   ]
 }
