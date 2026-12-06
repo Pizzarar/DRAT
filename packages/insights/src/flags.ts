@@ -54,7 +54,7 @@ export function overspendFlags(txns: InsightTxn[], month: Month, caps: Record<st
     const capCents = caps[c.categoryId];
     if (capCents !== undefined && c.total.value > capCents) {
       reasons.push('cap');
-      flag.cap = user(capCents);
+      flag.cap = user(capCents, [{ kind: 'user', key: `cap:${c.categoryId}` }]);
       flag.overCap = derived(c.total.value - capCents, 'this month - cap', [c.total, flag.cap]);
     }
     if (reasons.length) flags.push(flag);

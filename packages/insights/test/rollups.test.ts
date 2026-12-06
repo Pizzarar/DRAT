@@ -41,6 +41,7 @@ describe('spendByCategory', () => {
     expect(t.source).toBe('derived');
     expect(t.math!.formula).toContain('food');
     expect(t.math!.inputs.map((i) => [i.value, i.source])).toEqual([[1000, 'statement'], [500, 'statement']]);
+    expect(t.math!.inputs.every((i) => i.from!.length === 1 && i.from![0]!.kind === 'txn')).toBe(true);
     expect(r.total.math!.inputs).toEqual([t]);
   });
   it('caps inputs for huge sums but keeps the true value', () => {

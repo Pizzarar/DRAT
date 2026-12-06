@@ -14,7 +14,7 @@ export function spendContribution(t: InsightTxn): number | null {
   return null;
 }
 
-const toInput = (t: InsightTxn): Resolved<number> => statement(spendContribution(t) as number);
+const toInput = (t: InsightTxn): Resolved<number> => statement(spendContribution(t) as number, [{ kind: 'txn', id: t.id }]);
 const byId = (a: InsightTxn, b: InsightTxn) => (a.date + a.id < b.date + b.id ? -1 : 1);
 
 export interface CategorySpend {

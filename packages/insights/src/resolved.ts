@@ -3,16 +3,25 @@
 
 export type Source = 'statement' | 'user' | 'derived' | 'assumed';
 
+// Local SourceRef shape: pending the Core contract (SI-ADAPT).
+export type SourceRef = { kind: 'txn'; id: string } | { kind: 'user'; key: string };
+
+/**
+ * Overlord-ruled shape. 'derived' MUST carry math; 'statement'/'user' SHOULD carry from[].
+ * `range` is for uncertain values only; v1 has none, so it is never set.
+ */
 export interface Resolved<T> {
   value: T;
   source: Source;
-  math?: { formula: string; inputs: Resolved<any>[] };
+  range?: { lo: T; hi: T };
+  from?: SourceRef[];
+  math?: { formula: string; inputs: Resolved<unknown>[] };
 }
 
-export const statement = <T>(value: T): Resolved<T> => ({ value, source: 'statement' });
-export const user = <T>(value: T): Resolved<T> => ({ value, source: 'user' });
+export const statement = <T>(value: T, from: SourceRef[]): Resolved<T> => ({ value, source: 'statement', from });
+export const user = <T>(value: T, from: SourceRef[]): Resolved<T> => ({ value, source: 'user', from });
 export const assumed = <T>(value: T): Resolved<T> => ({ value, source: 'assumed' });
-export const derived = <T>(value: T, formula: string, inputs: Resolved<any>[]): Resolved<T> => ({
+export const derived = <T>(value: T, formula: string, inputs: Resolved<unknown>[]): Resolved<T> => ({
   value,
   source: 'derived',
   math: { formula, inputs },

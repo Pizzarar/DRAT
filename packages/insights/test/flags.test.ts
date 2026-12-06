@@ -19,6 +19,7 @@ describe('overspendFlags', () => {
     expect(f[0]!.reasons).toEqual(['cap']);
     expect(f[0]!.overCap!.value).toBe(40000);
     expect(f[0]!.cap!.source).toBe('user');
+    expect(f[0]!.cap!.from).toEqual([{ kind: 'user', key: 'cap:food' }]);
     expect(f[0]!.median).toBeUndefined();
   });
   it('flags >1.25x median with delta>=$25 and carries the math', () => {
