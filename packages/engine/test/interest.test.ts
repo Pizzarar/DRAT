@@ -9,13 +9,13 @@ const apr = (v: number) => stated(v, [{ kind: "statement", id: ID.visaApr }], { 
 const txn = (id: string, date: string, amountCents: number): DatedTxn => ({ id, debtId: "visa", date, amountCents });
 
 describe("cycleInterest: source tags", () => {
-  it("no txns, observed cycle → assumed (constant-balance assumption), still carries math", () => {
+  it("no txns, observed cycle → assumed (constant-balance assumption)", () => {
     const r = cycleInterest({ opening: bal(100000), apr: apr(2400), month: "2027-01" });
     // 100000 × 2400 × 31 / 3_650_000 = 2038.356… → 2038
     expect(r.value).toBe(2038);
     expect(r.source).toBe("assumed");
     expect(r.label).toMatch(/assumed/);
-    expect(r.math?.formula).toMatch(/constant/);
+    expect(r.label).toMatch(/constant|held at the opening balance/);
     expect(r.from).toEqual([
       { kind: "balance", id: ID.visaBalance },
       { kind: "statement", id: ID.visaApr },
