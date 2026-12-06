@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import type { Resolved } from '../src/resolved';
+import type { Resolved } from '@clearpath/contract';
 
 const isResolved = (x: unknown): x is Resolved<unknown> =>
   typeof x === 'object' && x !== null && 'source' in x && 'value' in x &&

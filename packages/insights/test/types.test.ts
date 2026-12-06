@@ -1,5 +1,5 @@
 import { expectTypeOf, it } from 'vitest';
-import type { Resolved } from '../src/resolved';
+import type { Resolved } from '@clearpath/contract';
 
 it('derived without math fails to compile (checked by tsc --noEmit)', () => {
   // @ts-expect-error derived requires math
