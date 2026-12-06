@@ -1,7 +1,7 @@
 import { detectRecurring } from './detect';
 import { overspendFlags } from './flags';
 import { buildFixtureLedger, FIXTURE_MONTH, FIXTURE_MONTHS, FIXTURE_TODAY } from './fixtures';
-import type { Resolved } from './resolved';
+import type { Resolved } from '@clearpath/contract';
 import { monthlySeries, spendByCategory, topMerchants } from './rollups';
 import { reviewSubscriptions } from './subscriptions';
 

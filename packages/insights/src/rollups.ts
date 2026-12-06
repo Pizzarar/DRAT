@@ -1,6 +1,7 @@
 import { byDateId } from './compare';
 import { addMonths, monthOf } from './dates';
-import { derived, statement, sumResolved, type Resolved } from './resolved';
+import { derived, stated, type Resolved } from '@clearpath/contract';
+import { sumResolved } from './resolved';
 import { UNCATEGORIZED, type InsightTxn, type Month } from './types';
 
 /**
@@ -15,7 +16,7 @@ export function spendContribution(t: InsightTxn): number | null {
   return null;
 }
 
-const toInput = (t: InsightTxn): Resolved<number> => statement(spendContribution(t) as number, [
+const toInput = (t: InsightTxn): Resolved<number> => stated(spendContribution(t) as number, [
     { kind: 'txn', id: t.id },
     ...(t.categoryOverrideId ? [{ kind: 'override' as const, id: t.categoryOverrideId }] : []),
   ]);
@@ -47,7 +48,7 @@ export function spendByCategory(txns: InsightTxn[], month: Month): MonthSpend {
     categories.reduce((a, c) => a + c.total.value, 0),
     `total spend in ${month} = sum of category totals`,
     categories.map((c) => c.total),
-    `Total spend ${month}`,
+    { label: `Total spend ${month}` },
   );
   return { month, categories, total };
 }
