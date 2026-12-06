@@ -147,24 +147,20 @@ for (const { name, make } of storeFactories) {
       await expect(store.listStatementTxns('missing')).resolves.toEqual([]);
     });
 
-    it('finds txns by secondary rowKey: earliest insert wins, per account, not unique, rolled back with the transaction', async () => {
+    it('persists rowsLikelyDup (default 0) and rolls it back with the transaction', async () => {
       const store = make();
-      const { acct, stmt } = await seed(store);
-      expect(await store.findTxnByRowKey(acct.id, 'row:x')).toBeNull();
-      const a = (await store.insertTxnIfAbsent(txnInput(acct.id, stmt.id, { dedupeKey: 'fitid:A', rowKey: 'row:x' }))).txn;
-      const b = await store.insertTxnIfAbsent(txnInput(acct.id, stmt.id, { dedupeKey: 'fitid:B', rowKey: 'row:x' }));
+      const { stmt } = await seed(store);
+      expect((await store.getStatement(stmt.id))!.rowsLikelyDup).toBe(0);
+      const a = (await store.insertTxnIfAbsent(txnInput(stmt.accountId, stmt.id, { dedupeKey: 'fitid:A', rowKey: 'row:x' }))).txn;
       expect(a.rowKey).toBe('row:x');
-      expect(b.inserted).toBe(true);
-      expect(await store.findTxnByRowKey(acct.id, 'row:x')).toEqual(a);
-      const other = await store.createAccount({ externalKey: 'ACCT-2', type: null });
-      expect(await store.findTxnByRowKey(other.id, 'row:x')).toBeNull();
+      expect((await store.updateStatement(stmt.id, { rowsLikelyDup: 2 })).rowsLikelyDup).toBe(2);
       await expect(
         store.transaction(async () => {
-          await store.insertTxnIfAbsent(txnInput(acct.id, stmt.id, { dedupeKey: 'fitid:C', rowKey: 'row:y' }));
+          await store.updateStatement(stmt.id, { rowsLikelyDup: 5 });
           throw new Error('boom');
         })
       ).rejects.toThrow('boom');
-      expect(await store.findTxnByRowKey(acct.id, 'row:y')).toBeNull();
+      expect((await store.getStatement(stmt.id))!.rowsLikelyDup).toBe(2);
     });
 
     it('rolls back every write when a transaction throws, and serializes transactions', async () => {

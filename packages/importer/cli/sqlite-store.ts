@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS statements (
   rows_seen INTEGER NOT NULL,
   rows_new INTEGER NOT NULL DEFAULT 0,
   rows_dup INTEGER NOT NULL DEFAULT 0,
+  rows_likely_dup INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'unchecked' CHECK (status IN ('verified','unverified','unchecked')),
   gap_cents INTEGER,
   reconcile_note TEXT,
@@ -57,7 +58,6 @@ CREATE TABLE IF NOT EXISTS txns (
   UNIQUE (account_id, dedupe_key)
 );
 CREATE INDEX IF NOT EXISTS txns_account_date ON txns (account_id, date);
-CREATE INDEX IF NOT EXISTS txns_account_row_key ON txns (account_id, row_key);
 CREATE TABLE IF NOT EXISTS statement_txns (
   statement_id TEXT NOT NULL REFERENCES statements(id),
   ordinal INTEGER NOT NULL,
@@ -112,6 +112,7 @@ function toStatement(r: Row): LedgerStatement {
     rowsSeen: int(r.rows_seen),
     rowsNew: int(r.rows_new),
     rowsDup: int(r.rows_dup),
+    rowsLikelyDup: int(r.rows_likely_dup),
     status: str(r.status) as LedgerStatement['status'],
     gapCents: intOrNull(r.gap_cents),
     reconcileNote: strOrNull(r.reconcile_note),
@@ -271,6 +272,7 @@ export class SqliteLedgerStore implements LedgerStore {
     };
     add('rows_new', patch.rowsNew);
     add('rows_dup', patch.rowsDup);
+    add('rows_likely_dup', patch.rowsLikelyDup);
     add('status', patch.status);
     add('gap_cents', patch.gapCents);
     add('reconcile_note', patch.reconcileNote);
@@ -291,15 +293,6 @@ export class SqliteLedgerStore implements LedgerStore {
 
   async findTxnByKey(accountId: string, dedupeKey: string): Promise<LedgerTxn | null> {
     const r = this.get('SELECT rowid, * FROM txns WHERE account_id = ? AND dedupe_key = ?', accountId, dedupeKey);
-    return r ? toTxn(r) : null;
-  }
-
-  async findTxnByRowKey(accountId: string, rowKey: string): Promise<LedgerTxn | null> {
-    const r = this.get(
-      'SELECT rowid, * FROM txns WHERE account_id = ? AND row_key = ? ORDER BY rowid LIMIT 1',
-      accountId,
-      rowKey
-    );
     return r ? toTxn(r) : null;
   }
 

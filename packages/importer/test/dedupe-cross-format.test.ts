@@ -1,4 +1,4 @@
-// Review M1 (cross-format + reissued-FITID doubling), L1 (identical-period re-export) and
+// Review M1 (cross-format + reissued-FITID doubling), C2 H1/M1 (multiset matching), L1 (identical-period re-export) and
 // multi-statement OFX import, run against both LedgerStores.
 import { describe, expect, it } from 'vitest';
 import {
@@ -88,7 +88,7 @@ const CSV = csvDoc(
 );
 
 for (const { name, make } of storeFactories) {
-  describe(`secondary rowKey dedupe (review M1): ${name}`, () => {
+  describe(`cross-file duplicate matching (review M1): ${name}`, () => {
     it('OFX then CSV of the same window → 0 new, every row a likely-duplicate review item', async () => {
       const store = make();
       const a = await imp(store, OFX, 'jan.ofx');
@@ -111,8 +111,10 @@ for (const { name, make } of storeFactories) {
       expect(dupItems(b, 'possible-duplicate')).toEqual([]);
       // The CSV statement links the matched txns, so it reconciles against them (no false gap).
       expect(b.status).not.toBe('unverified');
+      expect(b.status).not.toBe('verified'); // review C2 M1: likely-duplicate skips cap the status
       const s = (await store.getStatement(b.batchId))!;
       expect(s.rowsDup).toBe(6);
+      expect(s.rowsLikelyDup).toBe(6);
       expect((await store.listStatementTxns(b.batchId)).map((t) => t.id).sort()).toEqual([...ids].sort());
     });
 
@@ -334,6 +336,110 @@ for (const { name, make } of storeFactories) {
       ).rejects.toThrow(/cannot be forced/);
       const ok = await importStatements(store, [chk], multi, { fileName: 'x.ofx', accountId: acct.id });
       expect(ok[0]!.accountId).toBe(acct.id);
+    });
+  });
+
+  describe(`multiset matching, review C2 H1/M1 repros: ${name}`, () => {
+    const COFFEE = { date: '2026-01-15', cents: -500, name: 'COFFEE SHOP' };
+    // December predecessor so January statements reconcile (closing 10000).
+    const DEC = ofxDoc('CHK9', '2025-12-01', '2025-12-31', [{ date: '2025-12-10', cents: 100, name: 'INTEREST', fitid: 'D-1' }], 10000);
+    const linkedIds = async (store: LedgerStore, batchId: string) => (await store.listStatementTxns(batchId)).map((t) => t.id);
+    const fitids = async (store: LedgerStore) => (await ledger(store)).map((t) => t.fitid).filter((f) => f !== null).sort();
+
+    it('2a: superset OFX listing a new same-day identical charge before the known FITID keeps both, links each once', async () => {
+      const store = make();
+      await imp(store, DEC, 'dec.ofx');
+      const r1 = await imp(store, ofxDoc('CHK9', '2026-01-01', '2026-01-15', [{ ...COFFEE, fitid: 'FIT-1' }], 9500), 'jan-a.ofx');
+      expect(r1.status).toBe('verified');
+      const r2 = await imp(
+        store,
+        ofxDoc('CHK9', '2026-01-01', '2026-01-31', [{ ...COFFEE, fitid: 'FIT-2' }, { ...COFFEE, fitid: 'FIT-1' }], 9000),
+        'jan-b.ofx'
+      );
+      expect(r2).toMatchObject({ rowsNew: 1, rowsDup: 1 });
+      expect(dupItems(r2, 'likely-duplicate')).toEqual([]);
+      expect(await fitids(store)).toEqual(['D-1', 'FIT-1', 'FIT-2']);
+      const byFitid = new Map((await ledger(store)).map((t) => [t.fitid, t.id]));
+      // File order, each txn once.
+      expect(await linkedIds(store, r2.batchId)).toEqual([byFitid.get('FIT-2'), byFitid.get('FIT-1')]);
+      expect((await store.getStatement(r2.batchId))!.rowsLikelyDup).toBe(0);
+      expect(r2.status).toBe('verified');
+    });
+
+    it('2a, three same-day identical charges: superset in reverse order adds exactly the new one', async () => {
+      const store = make();
+      await imp(store, ofxDoc('CHK9', '2026-01-01', '2026-01-15', [{ ...COFFEE, fitid: 'FIT-1' }, { ...COFFEE, fitid: 'FIT-2' }], 9000), 'a.ofx');
+      const r = await imp(
+        store,
+        ofxDoc('CHK9', '2026-01-01', '2026-01-31', [{ ...COFFEE, fitid: 'FIT-3' }, { ...COFFEE, fitid: 'FIT-2' }, { ...COFFEE, fitid: 'FIT-1' }], 8500),
+        'b.ofx'
+      );
+      expect(r).toMatchObject({ rowsNew: 1, rowsDup: 2 });
+      expect(dupItems(r, 'likely-duplicate')).toEqual([]);
+      expect(await fitids(store)).toEqual(['FIT-1', 'FIT-2', 'FIT-3']);
+      const ids = await linkedIds(store, r.batchId);
+      expect(ids).toHaveLength(3);
+      expect(new Set(ids).size).toBe(3);
+    });
+
+    it('2b (exact repro): boundary-day CSV charge matching an OFX txn is skipped as likely-duplicate; zero gap is NOT verified', async () => {
+      const store = make();
+      await imp(store, ofxDoc('CHK9', '2026-01-01', '2026-01-15', [{ ...COFFEE, fitid: 'FIT-1' }], 9500), 'jan-a.ofx');
+      const r2 = await imp(store, csvDoc([COFFEE], 9000), 'jan-b.csv', 'CHK9');
+      expect(r2).toMatchObject({ rowsNew: 0, rowsDup: 1 });
+      const items = dupItems(r2, 'likely-duplicate');
+      expect(items).toHaveLength(1);
+      expect(items[0]!.txn).toMatchObject({ date: COFFEE.date, amountCents: -500, payee: 'COFFEE SHOP' }); // restorable
+      // opening 9500 (file) − 500 = 9000 only if the skipped row IS txn FIT-1, so the batch is not verified.
+      expect(r2.status).toBe('unchecked');
+      expect(r2.gap).toBeUndefined();
+      const s = (await store.getStatement(r2.batchId))!;
+      expect(s).toMatchObject({ status: 'unchecked', rowsLikelyDup: 1, gapCents: null });
+      expect(s.reconcileNote).toMatch(/only if the 1 row\(s\) skipped as likely duplicates/);
+      expect(r2.reviewItems.filter((i) => i.kind === 'reconcile-unchecked' && i.statementId === r2.batchId)).toHaveLength(1);
+      // Recomputed on a later import (order-independent): still not verified.
+      await imp(store, ofxDoc('CHK9', '2026-02-01', '2026-02-28', [], 9000), 'feb.ofx');
+      expect((await store.getStatement(r2.batchId))!.status).toBe('unchecked');
+    });
+
+    it('2b with a predecessor: the missing distinct charge shows as an unverified gap of −500', async () => {
+      const store = make();
+      await imp(store, DEC, 'dec.ofx');
+      await imp(store, ofxDoc('CHK9', '2026-01-01', '2026-01-15', [{ ...COFFEE, fitid: 'FIT-1' }], 9500), 'jan-a.ofx');
+      const r2 = await imp(store, csvDoc([COFFEE], 9000), 'jan-b.csv', 'CHK9');
+      expect(r2).toMatchObject({ rowsNew: 0, rowsDup: 1, status: 'unverified' });
+      expect(r2.gap?.value).toBe(-500);
+      expect(dupItems(r2, 'likely-duplicate')).toHaveLength(1);
+    });
+
+    it('same CSV rows re-exported (different bytes, reversed order) → 0 inserted, silent', async () => {
+      const store = make();
+      const rows = [
+        { date: '2026-01-03', cents: -450, name: 'BLUE FERN CAFE' },
+        { date: '2026-01-03', cents: -450, name: 'BLUE FERN CAFE' },
+        { date: '2026-01-07', cents: 250000, name: 'ACME PAYROLL' },
+      ];
+      const r1 = await imp(store, csvDoc(rows, 300000), 'a.csv', 'CHK9');
+      expect(r1.rowsNew).toBe(3);
+      const r2 = await imp(store, csvDoc([...rows].reverse(), 300000), 'b.csv', 'CHK9');
+      expect(r2).toMatchObject({ rowsNew: 0, rowsDup: 3, duplicateFile: false });
+      expect(r2.reviewItems.filter((i) => i.kind === 'likely-duplicate' || i.kind === 'possible-duplicate')).toEqual([]);
+      expect(await ledger(store)).toHaveLength(3);
+      expect(new Set(await linkedIds(store, r2.batchId)).size).toBe(3);
+    });
+
+    it('superset CSV with one more identical charge → exactly 1 inserted, unique keys', async () => {
+      const store = make();
+      const cafe = { date: '2026-01-03', cents: -450, name: 'BLUE FERN CAFE' };
+      await imp(store, csvDoc([cafe, cafe], 10000), 'a.csv', 'CHK9');
+      const r = await imp(store, csvDoc([cafe, cafe, cafe, { date: '2026-01-04', cents: -100, name: 'GUM' }], 9450), 'b.csv', 'CHK9');
+      expect(r).toMatchObject({ rowsNew: 2, rowsDup: 2 });
+      expect(dupItems(r, 'likely-duplicate')).toEqual([]);
+      const txns = await ledger(store);
+      expect(txns.filter((t) => t.date === '2026-01-03')).toHaveLength(3);
+      expect(new Set(txns.map((t) => t.dedupeKey)).size).toBe(txns.length);
+      // Re-importing the smaller file afterwards adds nothing.
+      expect((await imp(store, `${csvDoc([cafe, cafe], 10000)}\n`, 'a2.csv', 'CHK9')).rowsNew).toBe(0);
     });
   });
 }

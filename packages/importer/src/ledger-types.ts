@@ -54,6 +54,11 @@ export interface LedgerStatement {
   rowsSeen: number;
   rowsNew: number;
   rowsDup: number;
+  /**
+   * Rows of this file skipped as likely duplicates (subset of rowsDup). While > 0 the statement
+   * is never 'verified': its balance only adds up if those rows really are the matched txns.
+   */
+  rowsLikelyDup: number;
   status: BatchStatus;
   /** closing − (opening + Σtxns) when checked, else null. Negative = bank closing lower than the file explains. */
   gapCents: number | null;
@@ -78,6 +83,7 @@ export interface NewStatement {
 export interface StatementPatch {
   rowsNew?: number;
   rowsDup?: number;
+  rowsLikelyDup?: number;
   status?: BatchStatus;
   gapCents?: number | null;
   reconcileNote?: string | null;
@@ -96,7 +102,7 @@ export interface LedgerTxn {
   fitid: string | null;
   /** `fitid:<FITID>` or `row:<sha256 hex>`; unique per account. */
   dedupeKey: string;
-  /** Secondary key: layer-(c) `row:<sha256 hex>` computed for every row (= dedupeKey for row-layer txns). Indexed, not unique. */
+  /** Layer-(c) `row:<sha256 hex>` computed for every row (= dedupeKey for row-layer txns). Informational, not unique. */
   rowKey: string;
   descNorm: string;
   /** Insertion order (store-local). */
@@ -126,7 +132,7 @@ export interface TxnRange {
 export type ReviewItemKind =
   | 'reconcile-unverified'
   | 'reconcile-unchecked'
-  /** Row skipped as a duplicate via the secondary row key (OFX↔CSV overlap, reissued FITID). */
+  /** Row skipped as a duplicate of a differently-keyed ledger txn (OFX↔CSV overlap, reissued FITID). */
   | 'likely-duplicate'
   /** Row inserted, but a same-amount txn within ±2 days from a file of the other format family exists. */
   | 'possible-duplicate';

@@ -5,9 +5,10 @@
 //       n = 0-based occurrence index of the (date, cents, desc_norm) tuple within this file
 //       (counted over EVERY row, FITID rows included), so two real identical same-day charges
 //       both land and overlapping exports don't double.
-// Every row (FITID rows too) also gets that layer-(c) hash as `rowKey`, a secondary key: the
-// importer uses it to catch OFX↔CSV overlaps and reissued FITIDs (see importer.ts).
-// Uniqueness is (accountId, dedupeKey), enforced by the LedgerStore; rowKey is indexed, not unique.
+// Every row (FITID rows too) also gets that layer-(c) hash as `rowKey` (informational; the
+// importer's cross-file matching counts (date, cents, desc_norm) groups instead, see importer.ts,
+// and may re-pick n for an inserted row so its key stays unique in the ledger: rowDedupeKey).
+// Uniqueness is (accountId, dedupeKey), enforced by the LedgerStore.
 // Platform-free: hashing uses WebCrypto (globalThis.crypto.subtle), available in Node ≥ 19,
 // browsers and the Tauri webview.
 import type { ParsedStatement, RawTxn } from './types.js';
@@ -49,10 +50,21 @@ export function normalizeDescription(desc: string): string {
 export interface DedupeKey {
   /** Primary key: `fitid:<FITID>` (layer b) or `row:<hash>` (layer c). */
   dedupeKey: string;
-  /** Secondary key: layer-(c) `row:<hash>` for every row. Equals dedupeKey when layer is 'row'. */
+  /** Layer-(c) `row:<hash>` for every row (file-local n). Equals dedupeKey when layer is 'row'. */
   rowKey: string;
   descNorm: string;
   layer: 'fitid' | 'row';
+}
+
+/** Layer-(c) key for occurrence n of the (date, cents, desc_norm) tuple. */
+export function rowDedupeKey(
+  accountKey: string,
+  date: string,
+  amountCents: number,
+  descNorm: string,
+  n: number
+): Promise<string> {
+  return sha256Hex(`${accountKey}|${date}|${amountCents}|${descNorm}|${n}`).then((h) => `row:${h}`);
 }
 
 function fitidOf(t: RawTxn): string | null {
@@ -75,7 +87,7 @@ export async function computeDedupeKeys(
     const tuple = `${t.date}|${t.amountCents}|${descNorm}`;
     const n = occurrences.get(tuple) ?? 0;
     occurrences.set(tuple, n + 1);
-    const rowKey = `row:${await sha256Hex(`${accountKey}|${tuple}|${n}`)}`;
+    const rowKey = await rowDedupeKey(accountKey, t.date, t.amountCents, descNorm, n);
     const fitid = fitidOf(t);
     if (fitid !== null) out.push({ dedupeKey: `fitid:${fitid}`, rowKey, descNorm, layer: 'fitid' });
     else out.push({ dedupeKey: rowKey, rowKey, descNorm, layer: 'row' });

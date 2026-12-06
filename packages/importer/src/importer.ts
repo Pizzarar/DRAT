@@ -1,21 +1,26 @@
 // importStatement / importStatements: persist parsed statements into a LedgerStore with 3-layer
-// dedupe + a secondary row-key check, and soft reconcile. Atomic per file (store.transaction).
+// dedupe + cross-file multiset matching, and soft reconcile. Atomic per file (store.transaction).
 // Platform-free.
 //
-// Secondary row-key check (fixes OFX↔CSV overlap and reissued-FITID doubling):
-//   Every row carries rowKey = layer-(c) hash (account|date|cents|desc_norm|n), FITID rows included.
-//   When a row's primary dedupeKey is new but an existing txn has the same rowKey AND
-//     - that txn came from a different file, and
-//     - it was keyed differently (fitid vs row, or a different FITID), and
-//     - it has not already been claimed by another row of this file,
-//   the row is a likely duplicate: it is NOT inserted, it counts in rowsDup, the matched txn is
-//   linked to this statement (so reconcile sums stay right) and a 'likely-duplicate' review item
-//   carries the full row so the user can see / restore it. Two real identical same-day charges in
-//   one file differ in n, so they never collapse.
-//   Near matches (same cents, date within ±2 days, not an exact rowKey match, existing txn first
+// Matching one file's rows against the ledger (fixes OFX↔CSV overlap and reissued-FITID
+// doubling without ever dropping a distinct txn):
+//   Pass 1: every row with a FITID that is already in the ledger (layer b) claims that txn.
+//   Pass 2: the remaining rows are grouped by (date, cents, desc_norm). A group with N rows here
+//     and E ledger txns of the same group not claimed in pass 1 inserts max(0, N − E) rows and
+//     matches the other min(N, E) to those txns (oldest first). Order inside a file never
+//     matters, and two real identical charges never collapse (a superset file with one more
+//     identical charge inserts exactly one).
+//     A match is silent when both sides are row-hash keyed (plain layer-c overlap, CSV↔CSV).
+//     A match across key types (FITID row vs row-hash txn or vice versa, or a different FITID:
+//     reissued) is a likely duplicate: the row is NOT inserted, it counts in rowsDup and
+//     rowsLikelyDup, and a 'likely-duplicate' review item carries the full row so the user can
+//     see / restore it. A statement with rowsLikelyDup > 0 is never 'verified' (reconcile.ts):
+//     its balance only adds up if those rows really are the matched txns.
+//   Every statement links each ledger txn at most once, in file order.
+//   Near matches (same cents, date within ±2 days, not the same group, existing txn first
 //   imported from a file of the other format family: OFX/QFX vs CSV) are always inserted, with a
 //   'possible-duplicate' review item. A near match is never auto-skipped.
-import { computeDedupeKeys, fileSha256 } from './dedupe.js';
+import { computeDedupeKeys, fileSha256, rowDedupeKey, type DedupeKey } from './dedupe.js';
 import type { LedgerStore } from './ledger.js';
 import type {
   BatchStatus,
@@ -108,7 +113,7 @@ async function importOne(
   const myFamily = family(parsed.format);
   const otherFamilyExists = prior.some((s) => family(s.format) !== myFamily);
 
-  // Layers (b) + (c) + secondary rowKey.
+  // Layers (b) + (c) + multiset matching.
   const keys = await computeDedupeKeys(parsed, account.externalKey);
   const stmt = await store.insertStatement({
     accountId: account.id,
@@ -146,85 +151,159 @@ async function importOne(
     reason,
   });
 
-  const linked: string[] = [];
-  /** Existing txns already accounted for by a row of this file. */
-  const claimed = new Set<string>();
-  let rowsNew = 0;
-  for (let i = 0; i < parsed.txns.length; i++) {
-    const t = parsed.txns[i]!;
+  const rows = parsed.txns.map((t, i): Row => {
     const k = keys[i]!;
     const fitid = k.layer === 'fitid' ? k.dedupeKey.slice('fitid:'.length) : null;
-    const incoming: RawTxn = {
-      accountId: account.id,
-      date: t.date,
-      amountCents: t.amountCents,
-      payee: t.payee,
-      memo: t.memo,
-      ...(fitid !== null ? { fitid } : {}),
-    };
-
-    // Primary key (layers b/c).
-    const primary = await store.findTxnByKey(account.id, k.dedupeKey);
-    if (primary) {
-      claimed.add(primary.id);
-      linked.push(primary.id);
-      continue;
-    }
-
-    // Secondary rowKey: same row seen under another key in another file.
-    const secondary = await store.findTxnByRowKey(account.id, k.rowKey);
-    if (
-      secondary &&
-      secondary.statementId !== stmt.id &&
-      !claimed.has(secondary.id) &&
-      keyedDifferently(secondary, fitid)
-    ) {
-      const src = priorById.get(secondary.statementId);
-      const reason =
-        secondary.fitid === null || fitid === null
-          ? `same account, date, amount, description and occurrence as a row from ${src?.fileName ?? 'another file'} keyed by ${secondary.fitid === null ? 'row hash' : `FITID ${secondary.fitid}`}; this row is keyed by ${fitid === null ? 'row hash' : `FITID ${fitid}`}`
-          : `same account, date, amount, description and occurrence as a row from ${src?.fileName ?? 'another file'} but a different FITID (${secondary.fitid} vs ${fitid}): reissued FITID`;
-      claimed.add(secondary.id);
-      linked.push(secondary.id);
-      dupItems.push(item('likely-duplicate', incoming, secondary, reason));
-      continue;
-    }
-
-    const { txn, inserted } = await store.insertTxnIfAbsent({
-      accountId: account.id,
-      statementId: stmt.id,
-      date: t.date,
-      amountCents: t.amountCents,
-      payee: t.payee,
-      memo: t.memo,
+    return {
+      t,
+      k,
       fitid,
-      dedupeKey: k.dedupeKey,
-      rowKey: k.rowKey,
-      descNorm: k.descNorm,
-    });
-    linked.push(txn.id);
-    if (!inserted) {
-      // Only possible if the primary key appeared earlier in this same file (repeated FITID).
-      continue;
-    }
-    rowsNew += 1;
+      group: `${t.date}|${t.amountCents}|${k.descNorm}`,
+      incoming: {
+        accountId: account.id,
+        date: t.date,
+        amountCents: t.amountCents,
+        payee: t.payee,
+        memo: t.memo,
+        ...(fitid !== null ? { fitid } : {}),
+      },
+    };
+  });
+  /** Ledger txn each row resolved to (matched or inserted), by row index. */
+  const target: (string | null)[] = rows.map(() => null);
+  /** Existing txns already accounted for by a row of this file. */
+  const claimed = new Set<string>();
 
-    // Near match: inserted, flagged for review, never skipped.
-    if (otherFamilyExists) {
-      const near = await nearMatch(store, txn, k.rowKey, priorById, myFamily, claimed);
-      if (near) {
-        const src = priorById.get(near.statementId)!;
-        const reason =
-          `same amount, ${dayDiff(near.date, txn.date)} day(s) apart` +
-          (near.descNorm !== txn.descNorm ? `, description "${near.descNorm}" vs "${txn.descNorm}"` : '') +
-          `, from ${src.fileName} (${src.format}) vs this ${parsed.format} file`;
-        dupItems.push(item('possible-duplicate', { ...incoming, id: txn.id }, near, reason));
+  // Pass 1: exact FITID matches claim their txns first, so no group count below can take them.
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]!;
+    if (r.fitid === null) continue;
+    const hit = await store.findTxnByKey(account.id, r.k.dedupeKey);
+    if (hit) {
+      target[i] = hit.id;
+      claimed.add(hit.id);
+    }
+  }
+
+  // Pass 2: multiset count per (date, cents, desc_norm) group over the remaining rows. A group
+  // with N rows here and E unclaimed ledger txns inserts max(0, N − E) rows and matches the rest,
+  // so file order never matters and identical real charges never collapse.
+  const groups = new Map<string, number[]>();
+  for (let i = 0; i < rows.length; i++) {
+    if (target[i] !== null) continue;
+    const g = rows[i]!.group;
+    const list = groups.get(g);
+    if (list) list.push(i);
+    else groups.set(g, [i]);
+  }
+  /** Fetch every group's candidates before any insert, so this file never matches its own rows. */
+  const candidates = new Map<string, LedgerTxn[]>();
+  for (const [g, idx] of groups) {
+    const { t, k } = rows[idx[0]!]!;
+    const day = await store.listTxns(account.id, {
+      after: shiftIsoDate(t.date, -1),
+      before: shiftIsoDate(t.date, 1),
+    });
+    candidates.set(
+      g,
+      day.filter((c) => c.amountCents === t.amountCents && c.descNorm === k.descNorm && !claimed.has(c.id))
+    );
+  }
+
+  let rowsNew = 0;
+  let rowsLikelyDup = 0;
+  const inserted: { row: Row; txn: LedgerTxn }[] = [];
+  const usedKeys = new Set<string>();
+  for (const [g, idx] of groups) {
+    const pool = [...candidates.get(g)!]; // (date, seq) order
+    const take = (pred: (c: LedgerTxn) => boolean): LedgerTxn | null => {
+      const at = pool.findIndex(pred);
+      return at < 0 ? null : pool.splice(at, 1)[0]!;
+    };
+    const open: number[] = [];
+    // Same key type first: a row-hash row vs a row-hash txn is plain layer-(c) dedupe (silent).
+    for (const i of idx) {
+      const r = rows[i]!;
+      const m = r.fitid === null ? take((c) => c.fitid === null) : null;
+      if (m) {
+        target[i] = m.id;
+        claimed.add(m.id);
+      } else open.push(i);
+    }
+    // Then any differently-keyed txn: likely duplicate, skipped and flagged.
+    const toInsert: number[] = [];
+    for (const i of open) {
+      const r = rows[i]!;
+      const m = take(() => true);
+      if (!m) {
+        toInsert.push(i);
+        continue;
+      }
+      target[i] = m.id;
+      claimed.add(m.id);
+      rowsLikelyDup += 1;
+      const src = priorById.get(m.statementId);
+      const from = src?.fileName ?? 'another file';
+      const n = idx.length;
+      const e = candidates.get(g)!.length;
+      const counts = `this file has ${n} such row(s), the ledger already had ${e} not matched by FITID`;
+      const reason =
+        m.fitid === null || r.fitid === null
+          ? `same account, date, amount and description as a row from ${from} keyed by ${m.fitid === null ? 'row hash' : `FITID ${m.fitid}`}; this row is keyed by ${r.fitid === null ? 'row hash' : `FITID ${r.fitid}`} (${counts})`
+          : `same account, date, amount and description as a row from ${from} but a different FITID (${m.fitid} vs ${r.fitid}): reissued FITID (${counts})`;
+      dupItems.push(item('likely-duplicate', r.incoming, m, reason));
+    }
+    for (const i of toInsert) {
+      const r = rows[i]!;
+      let dedupeKey = r.k.dedupeKey;
+      if (r.fitid === null) {
+        // Lowest occurrence n whose layer-(c) key is free in the ledger and in this file.
+        for (let n = 0; ; n++) {
+          dedupeKey = await rowDedupeKey(account.externalKey, r.t.date, r.t.amountCents, r.k.descNorm, n);
+          if (!usedKeys.has(dedupeKey) && !(await store.findTxnByKey(account.id, dedupeKey))) break;
+        }
+      }
+      usedKeys.add(dedupeKey);
+      const res = await store.insertTxnIfAbsent({
+        accountId: account.id,
+        statementId: stmt.id,
+        date: r.t.date,
+        amountCents: r.t.amountCents,
+        payee: r.t.payee,
+        memo: r.t.memo,
+        fitid: r.fitid,
+        dedupeKey,
+        rowKey: r.fitid === null ? dedupeKey : r.k.rowKey,
+        descNorm: r.k.descNorm,
+      });
+      target[i] = res.txn.id;
+      // Not inserted only when this file repeats a FITID: one txn, the repeat counts as a dup.
+      if (res.inserted) {
+        rowsNew += 1;
+        inserted.push({ row: r, txn: res.txn });
       }
     }
   }
+
+  // Near match: inserted, flagged for review, never skipped.
+  if (otherFamilyExists) {
+    for (const { row, txn } of inserted) {
+      const near = await nearMatch(store, txn, priorById, myFamily, claimed);
+      if (!near) continue;
+      const src = priorById.get(near.statementId)!;
+      const reason =
+        `same amount, ${dayDiff(near.date, txn.date)} day(s) apart` +
+        (near.descNorm !== txn.descNorm ? `, description "${near.descNorm}" vs "${txn.descNorm}"` : '') +
+        `, from ${src.fileName} (${src.format}) vs this ${parsed.format} file`;
+      dupItems.push(item('possible-duplicate', { ...row.incoming, id: txn.id }, near, reason));
+    }
+  }
+
+  // File order, each txn once (a txn is never linked twice to one statement).
+  const linked = [...new Set(target.map((id) => id!))];
   await store.linkStatementTxns(stmt.id, linked);
   const rowsDup = parsed.txns.length - rowsNew;
-  await store.updateStatement(stmt.id, { rowsNew, rowsDup });
+  await store.updateStatement(stmt.id, { rowsNew, rowsDup, rowsLikelyDup });
 
   const results = await reconcileAccount(store, account.id);
   const mine = results.find((r) => r.statementId === stmt.id)!;
@@ -246,16 +325,18 @@ async function importOne(
   return result;
 }
 
-/** Spec: different key source (fitid vs row) or a different FITID. */
-function keyedDifferently(existing: LedgerTxn, fitid: string | null): boolean {
-  if ((existing.fitid === null) !== (fitid === null)) return true;
-  return existing.fitid !== null && existing.fitid !== fitid;
+interface Row {
+  t: RawTxn;
+  k: DedupeKey;
+  fitid: string | null;
+  /** (date, cents, desc_norm): the multiset-count group. */
+  group: string;
+  incoming: RawTxn;
 }
 
 async function nearMatch(
   store: LedgerStore,
   txn: LedgerTxn,
-  rowKey: string,
   priorById: ReadonlyMap<string, LedgerStatement>,
   myFamily: FormatFamily,
   claimed: ReadonlySet<string>
@@ -268,7 +349,8 @@ async function nearMatch(
   let bestDelta = Infinity;
   for (const c of window) {
     if (c.id === txn.id || c.amountCents !== txn.amountCents || claimed.has(c.id)) continue;
-    if (c.rowKey === rowKey) continue; // exact rowKey: handled by the secondary check
+    // Same group: already settled by the multiset count.
+    if (c.date === txn.date && c.descNorm === txn.descNorm) continue;
     const src = priorById.get(c.statementId);
     if (src === undefined || family(src.format) === myFamily) continue; // same file or same family
     const delta = dayDiff(c.date, txn.date);

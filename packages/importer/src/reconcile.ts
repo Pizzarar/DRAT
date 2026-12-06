@@ -1,6 +1,9 @@
 // Soft reconcile per account (PLAN_IMPORT_M1 block C). Never rejects a file: mismatches become
 // status 'unverified' + a review item, anything uncheckable becomes 'unchecked' with the reason.
 //
+// A statement with rows skipped as likely duplicates (rowsLikelyDup > 0, see importer.ts) is
+// never 'verified': a zero gap becomes 'unchecked' with the reason; a nonzero gap stays 'unverified'.
+//
 // Sign convention (matches fixtures truth.json `gapCents`):
 //   gap = closing − (opening + Σtxns)
 // Negative gap = the bank's closing is LOWER than the file explains (an outflow is missing from the
@@ -93,6 +96,16 @@ function checked(
 ): StatementReconcile {
   const closing = s.closing!;
   const gapCents = closing.amountCents - (opening.value + txnSum);
+  if (gapCents === 0 && s.rowsLikelyDup > 0) {
+    // Balanced only by counting rows skipped as likely duplicates as the ledger txns they matched;
+    // if one of them is really a distinct txn, it is missing and the zero gap is hiding it.
+    return unchecked(
+      s,
+      inChain,
+      opening,
+      `unchecked: balances (${how}) only if the ${s.rowsLikelyDup} row(s) skipped as likely duplicates are the ledger txns they matched; confirm or restore them (likely-duplicate review items)`
+    );
+  }
   const closingR = stated(closing.amountCents, {
     label: 'closing balance',
     from: [{ kind: 'balance', id: closing.id }, stmtRef(s)],
