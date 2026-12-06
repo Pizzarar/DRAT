@@ -265,6 +265,22 @@ describe('detectRecurring price steps (one series through changes)', () => {
   });
 });
 
+describe('detectRecurring trailing unconfirmed hike keeps the schedule', () => {
+  const ts = ['2026-01-10', '2026-02-10', '2026-03-10', '2026-04-10', '2026-05-10'].map((d) => mk(d, -1000))
+    .concat([mk('2026-06-10', -1200)]);
+  it('next expected is Jul 10 right after the hike; typical keeps the confirmed level', () => {
+    const s = run(ts, '2026-06-15');
+    expect(s).toHaveLength(1);
+    expect(s[0]!.nextExpectedDate).toBe('2026-07-10');
+    expect(s[0]!.typicalAmountCents).toBe(-1000);
+  });
+  it('still present at asOf 2026-07-11 with both prices in charges[]', () => {
+    const s = run(ts, '2026-07-11');
+    expect(s).toHaveLength(1);
+    expect(s[0]!.charges.map((c) => c.amountCents)).toEqual([-1000, -1000, -1000, -1000, -1000, -1200]);
+  });
+});
+
 describe('detectRecurring edge cases', () => {
   it('#n series ids do not depend on txn id order (same-day dual subs)', () => {
     const ds = ['2026-07-05', '2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05', '2026-12-05'];

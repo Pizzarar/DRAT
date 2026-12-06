@@ -198,6 +198,7 @@ function apply(c: Chain, t: DetectTxn, day: number, kind: 'init' | 'on' | 'off')
  * level's charges. A lone trailing new-price charge is an outlier until a 2nd confirms it, so typical
  * keeps the old price while charges[] already shows the new one (latest vs previous in charges[] is how a
  * hike is seen).
+ * nextExpectedDate and the staleness check use the last on-schedule charge whatever its price (see below).
  * nextExpectedDate for month-based cadences keeps the dominant day-of-month (no short-month drift).
  *
  * confidence (0..1) = 0.5*intervalFit + 0.3*amountConsistency + 0.2*countFactor, where
@@ -262,7 +263,14 @@ export function detectRecurring(txns: readonly DetectTxn[], opts: DetectOptions)
       if (!fitted || hits.length < fitted.spec.minHits) continue;
 
       const first = c.items[0]!.t;
-      const last = hits[hits.length - 1]!;
+      // Schedule anchor: the last on-schedule charge whatever its price. A trailing off-level charge (an
+      // unconfirmed hike) about one period after the last on-level charge counts for dates only; it does
+      // not move the level or typicalAmountCents.
+      let last = hits[hits.length - 1]!;
+      for (let i = c.items.length - 1; i >= 0 && !c.items[i]!.on; i--) {
+        const gap = isoToDays(c.items[i]!.t.date) - isoToDays(last.date);
+        if (Math.abs(gap - fitted.spec.nominal) <= fitted.spec.tol) { last = c.items[i]!.t; break; }
+      }
       const { cadence } = fitted.spec;
       const typical = pick(c.level.map((t) => t.amountCents));
       const dayCount = new Map<number, number>();
