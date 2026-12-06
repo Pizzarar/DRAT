@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_CSV_PROFILES,
   confirmProposal,
+  ParseError,
   parseCsvRows,
   parseStatement,
   type Cadence,
@@ -12,6 +13,22 @@ import {
 } from '../src/index.js';
 
 describe('CSV parser & profile mapping', () => {
+  it('throws a ParseError naming the raw value and row for ambiguous or over-precise amounts', () => {
+    const csv = 'Date,Description,Amount\n2026-01-05,A,-1.00\n2026-01-06,B,"1.234,56"\n';
+    let err: unknown;
+    try {
+      parseStatement(csv, { fileName: 'x.csv', accountId: 'a' });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ParseError);
+    expect((err as ParseError).raw).toBe('1.234,56');
+    expect((err as ParseError).where).toBe('row 2');
+    expect(() =>
+      parseStatement('Date,Description,Amount\n2026-01-05,A,0.001\n', { fileName: 'x.csv' })
+    ).toThrow(ParseError);
+  });
+
   it('exposes only the two built-in profiles (no bank-specific profiles)', () => {
     expect(BUILTIN_CSV_PROFILES.map((p) => p.headerSignature)).toEqual([
       'date,desc,amount',
@@ -35,12 +52,12 @@ describe('CSV parser & profile mapping', () => {
     expect(res.kind).toBe('parsed');
     if (res.kind !== 'parsed') return;
 
-    expect(res.statement.format).toBe('csv');
-    expect(res.statement.accountId).toBe('acct-chk-1');
-    expect(res.statement.periodStart).toBe('2026-01-05');
-    expect(res.statement.periodEnd).toBe('2026-01-10');
-    expect(res.statement.rowsSeen).toBe(3);
-    expect(res.statement.txns).toEqual([
+    expect(res.statements[0]!.format).toBe('csv');
+    expect(res.statements[0]!.accountId).toBe('acct-chk-1');
+    expect(res.statements[0]!.periodStart).toBe('2026-01-05');
+    expect(res.statements[0]!.periodEnd).toBe('2026-01-10');
+    expect(res.statements[0]!.rowsSeen).toBe(3);
+    expect(res.statements[0]!.txns).toEqual([
       {
         accountId: 'acct-chk-1',
         date: '2026-01-05',
@@ -81,7 +98,7 @@ describe('CSV parser & profile mapping', () => {
     expect(res.kind).toBe('parsed');
     if (res.kind !== 'parsed') return;
 
-    expect(res.statement.txns).toEqual([
+    expect(res.statements[0]!.txns).toEqual([
       {
         accountId: 'acct-dc',
         date: '2026-06-01',
@@ -104,7 +121,7 @@ describe('CSV parser & profile mapping', () => {
         memo: '',
       },
     ]);
-    expect(res.statement.closingBalance).toEqual({
+    expect(res.statements[0]!.closingBalance).toEqual({
       amountCents: 457264,
       date: '2026-06-06',
     });
@@ -160,10 +177,10 @@ describe('CSV parser & profile mapping', () => {
     expect(secondTry.kind).toBe('parsed');
     if (secondTry.kind !== 'parsed') return;
 
-    expect(secondTry.statement.accountId).toBe('card-ccb');
-    expect(secondTry.statement.periodStart).toBe('2025-11-07');
-    expect(secondTry.statement.periodEnd).toBe('2025-11-19');
-    expect(secondTry.statement.txns).toEqual([
+    expect(secondTry.statements[0]!.accountId).toBe('card-ccb');
+    expect(secondTry.statements[0]!.periodStart).toBe('2025-11-07');
+    expect(secondTry.statements[0]!.periodEnd).toBe('2025-11-19');
+    expect(secondTry.statements[0]!.txns).toEqual([
       {
         accountId: 'card-ccb',
         date: '2025-11-19',
@@ -218,8 +235,8 @@ describe('CSV parser & profile mapping', () => {
     });
     expect(parsedDmy.kind).toBe('parsed');
     if (parsedDmy.kind !== 'parsed') return;
-    expect(parsedDmy.statement.txns[0]?.date).toBe('2026-04-03');
-    expect(parsedDmy.statement.txns[1]?.date).toBe('2026-04-25');
+    expect(parsedDmy.statements[0]!.txns[0]?.date).toBe('2026-04-03');
+    expect(parsedDmy.statements[0]!.txns[1]?.date).toBe('2026-04-25');
 
     // M/D/YY test
     const shortYearCsv = [
@@ -243,7 +260,7 @@ describe('CSV parser & profile mapping', () => {
     });
     expect(parsedShort.kind).toBe('parsed');
     if (parsedShort.kind !== 'parsed') return;
-    expect(parsedShort.statement.txns.map((t) => t.date)).toEqual([
+    expect(parsedShort.statements[0]!.txns.map((t) => t.date)).toEqual([
       '2026-01-05',
       '2025-12-31',
     ]);

@@ -1,14 +1,3 @@
-interface MinimalTextDecoder {
-  decode(input?: Uint8Array): string;
-}
-
-declare const TextDecoder: {
-  new (
-    label?: string,
-    options?: { fatal?: boolean; ignoreBOM?: boolean }
-  ): MinimalTextDecoder;
-};
-
 /**
  * Decodes string or Uint8Array input into a JS string and strips any leading UTF-8 BOM.
  * Falls back to windows-1252 if raw bytes are not valid UTF-8 (common in legacy OFX 1.x files).

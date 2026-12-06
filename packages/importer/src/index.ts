@@ -54,6 +54,7 @@ export {
   confirmProposal,
   matchCsvProfile,
   normalizeHeaderCell,
+  ParseError,
   parseAmountToCents,
   parseCsv,
   parseCsvDate,

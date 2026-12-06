@@ -1,9 +1,3 @@
-declare const crypto:
-  | {
-      getRandomValues(array: Uint8Array): Uint8Array;
-    }
-  | undefined;
-
 export interface UuidV7Options {
   /** Returns current Unix epoch time in milliseconds (defaults to Date.now) */
   now?: () => number;

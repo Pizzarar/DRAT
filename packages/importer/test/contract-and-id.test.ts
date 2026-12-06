@@ -154,7 +154,7 @@ describe('uuidv7 (RFC 9562)', () => {
     expect(res1).toEqual(res2);
     expect(res1.kind).toBe('parsed');
     if (res1.kind === 'parsed') {
-      expect(res1.statement.txns[0]?.id).toBeUndefined();
+      expect(res1.statements[0]!.txns[0]?.id).toBeUndefined();
     }
   });
 });

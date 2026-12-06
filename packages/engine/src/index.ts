@@ -5,3 +5,6 @@ export type * from "./types.js";
 export * from "./interest.js";
 export * from "./promo.js";
 export * from "./simulate.js";
+export * from "./strategies/index.js";
+export * from "./waterfall.js";
+export * from "./goals.js";

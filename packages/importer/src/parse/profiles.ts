@@ -276,7 +276,7 @@ function looksLikeMoney(s: string): boolean {
   const trimmed = s.trim();
   if (trimmed === '') return false;
   try {
-    parseAmountToCents(trimmed, 'csv');
+    parseAmountToCents(trimmed);
     return true;
   } catch {
     return false;
@@ -602,7 +602,7 @@ export function buildMappingProposal(rows: readonly string[][]): MappingProposal
       try {
         const v = raw[columns.amount]!.trim();
         if (v !== '') {
-          parsed.amountCents = parseAmountToCents(v, 'csv');
+          parsed.amountCents = parseAmountToCents(v);
           hasAny = true;
         }
       } catch {
@@ -616,8 +616,8 @@ export function buildMappingProposal(rows: readonly string[][]): MappingProposal
         const dRaw = (raw[columns.debit] ?? '').trim();
         const cRaw = (raw[columns.credit] ?? '').trim();
         if (dRaw !== '' || cRaw !== '') {
-          const d = dRaw !== '' ? Math.abs(parseAmountToCents(dRaw, 'csv')) : 0;
-          const c = cRaw !== '' ? Math.abs(parseAmountToCents(cRaw, 'csv')) : 0;
+          const d = dRaw !== '' ? Math.abs(parseAmountToCents(dRaw)) : 0;
+          const c = cRaw !== '' ? Math.abs(parseAmountToCents(cRaw)) : 0;
           const net = c - d;
           parsed.amountCents = net === 0 ? 0 : net;
           hasAny = true;
@@ -637,7 +637,7 @@ export function buildMappingProposal(rows: readonly string[][]): MappingProposal
       try {
         const b = raw[columns.balance]!.trim();
         if (b !== '') {
-          parsed.balanceCents = parseAmountToCents(b, 'csv');
+          parsed.balanceCents = parseAmountToCents(b);
           hasAny = true;
         }
       } catch {

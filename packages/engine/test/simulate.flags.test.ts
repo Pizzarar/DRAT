@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { stated } from "../src/resolved.js";
+import { BASIS_LABEL } from "../src/interest.js";
+import type { Resolved } from "../src/resolved.js";
 import { simulate } from "../src/simulate.js";
 import { card, collectDerived, plan } from "./helpers.js";
 import { ID } from "./ids.js";
@@ -82,7 +84,7 @@ describe("allocation", () => {
 });
 
 describe("source tags inside a simulation", () => {
-  it("observed cycles without txns are assumed; with txns ADB-derived; projected cycles derived", () => {
+  it("observed cycles without txns: derived + assumed basis; with txns ADB-derived; projected cycles plain derived", () => {
     const r = simulate(
       {
         startMonth: "2027-01",
@@ -93,7 +95,16 @@ describe("source tags inside a simulation", () => {
       plan(5000),
     );
     const src = r.months.slice(0, 3).map((m) => m.debts[0]!.interest.source);
-    expect(src).toEqual(["derived", "assumed", "derived"]);
+    expect(src).toEqual(["derived", "derived", "derived"]);
+    const basisCount = r.months.slice(0, 3).map((m) => assumedIn(m.debts[0]!.interest).length);
+    expect(basisCount).toEqual([0, 1, 0]);
+    // the Feb basis is the Feb opening, bounded below by Feb's payment
+    const feb = r.months[1]!.debts[0]!;
+    expect(assumedIn(feb.interest)[0]).toMatchObject({
+      label: BASIS_LABEL,
+      value: feb.openingCents,
+      range: { lo: feb.openingCents - feb.paymentCents, hi: feb.openingCents },
+    });
     expect(r.months[0]!.debts[0]!.interest.from).toContainEqual({ kind: "txn", id: ID.txn1 });
     // Σ daily: 100000×31 + 20000×22 = 3_540_000 → × 2400 / 3_650_000 = 2327.67 → 2328
     expect(r.months[0]!.debts[0]!.interest.value).toBe(2328);
@@ -142,5 +153,45 @@ describe("source tags inside a simulation", () => {
     expect(() => simulate({ startMonth: "2027-01", debts: [card("a", 100.5, 0)] }, plan(0))).toThrow(RangeError);
     expect(() => simulate({ startMonth: "2027-01", debts: [card("a", 100, 0)] }, plan(0, ["nope"]))).toThrow(RangeError);
     expect(() => simulate({ startMonth: "2027-01", debts: [card("a", 100, 0), card("a", 1, 0)] }, plan(0))).toThrow(RangeError);
+  });
+});
+
+/** Every `assumed` value reachable through math.inputs of `r` (E6's walk). */
+function assumedIn(r: Resolved<unknown>): Resolved<unknown>[] {
+  const out: Resolved<unknown>[] = [];
+  const walk = (x: Resolved<unknown>) => {
+    if (x.source === "assumed") out.push(x);
+    for (const i of x.math?.inputs ?? []) walk(i);
+  };
+  for (const i of r.math?.inputs ?? []) walk(i);
+  return out;
+}
+
+describe("observed constant-balance cycles (assumed basis)", () => {
+  it("exactly one assumed basis per observed no-txn cycle, incl. deferred shadow interest; none in projections", () => {
+    const r = simulate(
+      {
+        startMonth: "2027-01",
+        actualsThroughMonth: "2027-03",
+        debts: [
+          card("visa", 300000, 2400),
+          card("store", 100000, 2999, { kind: "fixed", amountCents: 3000 }, { kind: "deferred", startMonth: "2027-01", endMonth: "2027-06" }),
+        ],
+        txns: [{ id: ID.txn1, debtId: "visa", date: "2027-02-10", amountCents: 1000 }],
+      },
+      plan(20000, ["visa"]),
+    );
+    for (const m of r.months) {
+      const observed = m.month <= "2027-03";
+      for (const d of m.debts) {
+        const hasTxn = d.debtId === "visa" && m.month === "2027-02";
+        const want = observed && !hasTxn ? 1 : 0;
+        const charged = d.promo === "deferred" ? 0 : want; // 0% charged during the deferred promo → plain derived
+        expect(d.interest.source).toBe("derived");
+        expect(assumedIn(d.interest).filter((a) => a.label === BASIS_LABEL)).toHaveLength(charged);
+        if (d.shadowInterest) expect(assumedIn(d.shadowInterest).filter((a) => a.label === BASIS_LABEL)).toHaveLength(want);
+        for (const a of assumedIn(d.interest)) expect(a.math).toBeUndefined();
+      }
+    }
   });
 });

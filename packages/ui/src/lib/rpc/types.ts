@@ -2,30 +2,9 @@
 // Money is always integer cents. Dates are ISO `YYYY-MM-DD` (months `YYYY-MM`).
 // Spending shapes mirror @spend-insights (SI-2..SI-4) but are defined locally.
 
-export type Source = 'statement' | 'user' | 'derived' | 'assumed';
-
-// SourceRef/Resolved mirror @clearpath/contract; swapped in UX-RPC-SWAP.
 // 'fact' = values the user types in (APR, min payment, promo end, goal target, extra payment).
 // 'override' = user edits that replace a derived value (category fix, caps, "still using this card").
-export type SourceKind = 'statement' | 'txn' | 'balance' | 'account' | 'override' | 'fact';
-
-export interface SourceRef {
-  kind: SourceKind;
-  id: string;
-}
-
-export interface Resolved<T> {
-  value: T;
-  source: Source;
-  /** Human name of this value (math popover: label, then described from[0], then formula). */
-  label?: string;
-  /** Only for uncertain values (assumed / estimated). */
-  range?: { lo: T; hi: T };
-  /** Where a statement/user value came from; labels come from rpc.sources.describe. */
-  from?: SourceRef[];
-  /** Required when source is 'derived'. */
-  math?: { formula: string; inputs: Resolved<unknown>[] };
-}
+import type { Resolved, SourceRef } from '@clearpath/contract';
 
 export type Cents = number;
 export type IsoDate = string;
