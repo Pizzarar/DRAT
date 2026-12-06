@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cycleInterest, dailyBalanceSum } from "../src/interest.js";
+import { BASIS_LABEL, cycleInterest, dailyBalanceSum, withPlannedPayment } from "../src/interest.js";
 import { stated } from "../src/resolved.js";
 import type { DatedTxn } from "../src/types.js";
 import { ID } from "./ids.js";
@@ -9,17 +9,44 @@ const apr = (v: number) => stated(v, [{ kind: "statement", id: ID.visaApr }], { 
 const txn = (id: string, date: string, amountCents: number): DatedTxn => ({ id, debtId: "visa", date, amountCents });
 
 describe("cycleInterest: source tags", () => {
-  it("no txns, observed cycle → assumed (constant-balance assumption), still carries math", () => {
-    const r = cycleInterest({ opening: bal(100000), apr: apr(2400), month: "2027-01" });
+  it("no txns, observed cycle → derived with an assumed balance-basis input (no math on the assumed)", () => {
+    const r = cycleInterest({ opening: bal(100000), apr: apr(2400), month: "2027-01", plannedPaymentCents: 5000 });
     // 100000 × 2400 × 31 / 3_650_000 = 2038.356… → 2038
     expect(r.value).toBe(2038);
-    expect(r.source).toBe("assumed");
-    expect(r.label).toMatch(/assumed/);
-    expect(r.math?.formula).toMatch(/constant/);
+    expect(r.source).toBe("derived");
+    expect(r.math?.formula).toBe("balance × APR ÷ 365 × days in cycle (31 days)");
+    const [basis, a, days] = r.math!.inputs;
+    expect(basis).toEqual({
+      value: 100000,
+      source: "assumed",
+      label: BASIS_LABEL,
+      range: { lo: 95000, hi: 100000 },
+      from: [{ kind: "balance", id: ID.visaBalance }],
+    });
+    expect(basis!.math).toBeUndefined();
+    expect(a!.value).toBe(2400);
+    expect(days).toMatchObject({ value: 31, source: "derived" });
     expect(r.from).toEqual([
       { kind: "balance", id: ID.visaBalance },
       { kind: "statement", id: ID.visaApr },
     ]);
+  });
+  it("observed basis range: lo = 0 without a planned payment, clamped at 0; withPlannedPayment re-bounds it purely", () => {
+    const r = cycleInterest({ opening: bal(100000), apr: apr(2400), month: "2027-01" });
+    expect(r.math!.inputs[0]!.range).toEqual({ lo: 0, hi: 100000 });
+    const r2 = withPlannedPayment(r, 250000);
+    expect(r2.math!.inputs[0]!.range).toEqual({ lo: 0, hi: 100000 });
+    const r3 = withPlannedPayment(r, 1);
+    expect(r3.math!.inputs[0]!.range).toEqual({ lo: 99999, hi: 100000 });
+    expect(r3.value).toBe(r.value);
+    expect(r.math!.inputs[0]!.range).toEqual({ lo: 0, hi: 100000 }); // r untouched
+    const proj = cycleInterest({ opening: bal(100000), apr: apr(2400), month: "2027-01", basis: "projected" });
+    expect(withPlannedPayment(proj, 5000)).toBe(proj);
+  });
+  it("observed cycle at 0% APR → plain derived (no assumption matters)", () => {
+    const r = cycleInterest({ opening: bal(100000), apr: apr(0), month: "2027-01" });
+    expect(r.value).toBe(0);
+    expect(r.math!.inputs.some((x) => x.source === "assumed")).toBe(false);
   });
   it("no txns, projected cycle → derived with math", () => {
     const r = cycleInterest({ opening: bal(100000), apr: apr(2400), month: "2027-01", basis: "projected" });

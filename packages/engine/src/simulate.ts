@@ -16,8 +16,9 @@
  *
  * Interest source rule (keeps projections from spamming "assumed"): a cycle at or
  * before input.actualsThroughMonth is "observed" — without dated txns its interest
- * is `assumed` (constant-balance guess about the past). Later cycles are
- * projections, whose constant in-cycle balance is the model itself → `derived`.
+ * is `derived` with an `assumed` balance-basis input (constant-balance guess about
+ * the past, range bounded by that cycle's payment). Later cycles are projections,
+ * whose constant in-cycle balance is the model itself → plain `derived`.
  *
  * Provenance shape: ledger numbers are plain cents; Resolved values (interest,
  * fee, shadow interest, back interest, totals) carry shallow math. A later
@@ -28,7 +29,7 @@
  * Pure and deterministic: no Date.now, no randomness, stable iteration order.
  */
 import { addMonths, compareMonths, isValidMonth, monthIndex, parseDate, type Month } from "./calendar.js";
-import { cycleInterest, sortTxns } from "./interest.js";
+import { cycleInterest, sortTxns, withPlannedPayment } from "./interest.js";
 import { addCents, applyBps, assertCents, assertNonNegativeBps, assertNonNegativeCents, sumCents, type Cents } from "./money.js";
 import { backInterestAtCliff, chargedApr, priorShadow, transferFee, validatePromo } from "./promo.js";
 import { derived, stated, type Resolved } from "./resolved.js";
@@ -200,7 +201,6 @@ function simulateMonth(
         basis,
         label: `${debt.name} deferred (shadow) interest ${month}`,
       });
-      st.accruals.push(shadow);
     }
     const fee = transferFee(debt, openingR, month);
     let chargesCents = 0;
@@ -212,7 +212,6 @@ function simulateMonth(
     const statementCents = assertCents(sumCents([opening, interest.value, feeCents, chargesCents]), `${debt.id} balance`);
     const minPaymentCents = minimumPayment(debt.minPayment, statementCents, interest.value + feeCents);
 
-    st.interests.push(interest);
     if (fee) st.fees.push(fee);
     st.chargesCents = addCents(st.chargesCents, chargesCents, `${debt.id} charges`);
     pending.push({
@@ -262,6 +261,11 @@ function simulateMonth(
   for (const p of pending) {
     const { st } = p;
     const paymentCents = pay.get(st.debt.id)!;
+    // Observed constant-balance cycles: bound the assumed balance basis by this payment.
+    const interest = withPlannedPayment(p.row.interest, paymentCents);
+    const shadow = p.row.shadowInterest === null ? null : withPlannedPayment(p.row.shadowInterest, paymentCents);
+    st.interests.push(interest);
+    if (shadow) st.accruals.push(shadow);
     let closingCents = p.statementCents - paymentCents;
     const back = backInterestAtCliff(st.debt, month, closingCents, st.accruals);
     if (back) {
@@ -278,6 +282,8 @@ function simulateMonth(
     else if (p.statementCents > 0 || st.payoffMonth === null) st.payoffMonth = month;
     debts.push({
       ...p.row,
+      interest,
+      shadowInterest: shadow,
       paymentCents,
       backInterest: back,
       closingCents,
