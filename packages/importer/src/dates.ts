@@ -23,3 +23,13 @@ export function addMonthsIso(iso: string, months: number): string {
   const nd = Math.min(d, last);
   return `${String(ny).padStart(4, '0')}-${String(nm + 1).padStart(2, '0')}-${String(nd).padStart(2, '0')}`;
 }
+
+/** Adds calendar months, then uses `anchorDay` (clamped to the month length) so 31st-of-month
+ *  schedules do not drift after a short month (Jan 31 -> Feb 28 -> Mar 31, not Mar 28). */
+export function addMonthsAnchored(iso: string, months: number, anchorDay: number): string {
+  const r = addMonthsIso(iso, months);
+  const y = Number(r.slice(0, 4));
+  const m = Number(r.slice(5, 7));
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${r.slice(0, 8)}${String(Math.min(anchorDay, last)).padStart(2, '0')}`;
+}

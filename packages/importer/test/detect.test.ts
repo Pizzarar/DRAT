@@ -182,3 +182,90 @@ describe('findTransfers', () => {
     expect(r[0]!.confidence).toBeLessThan(0.85);
   });
 });
+
+describe('detectRecurring price steps (one series through changes)', () => {
+  const monthsFrom = (n: number, startYm = 2026, startM = 0) =>
+    Array.from({ length: n }, (_, i) => {
+      const t = startM + i;
+      return `${startYm + Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}-10`;
+    });
+  const stepped = (plan: [number, number][]) => {
+    const total = plan.reduce((s, [c]) => s + c, 0);
+    const ds = monthsFrom(total, 2026 - (total > 12 ? 1 : 0), total > 12 ? 12 - (total - 12) : 12 - total);
+    const amts = plan.flatMap(([c, a]) => Array<number>(c).fill(a));
+    return ds.map((d, i) => mk(d, amts[i]!));
+  };
+  const check = (plan: [number, number][]) => {
+    const ts = stepped(plan);
+    const s = detectRecurring(ts, { asOf: ts[ts.length - 1]!.date });
+    expect(s).toHaveLength(1);
+    expect(s[0]!.charges.map((c) => c.amountCents)).toEqual(ts.map((t) => t.amountCents));
+    expect(s[0]!.typicalAmountCents).toBe(plan[plan.length - 1]![1]);
+    return s[0]!;
+  };
+  for (const [name, from, to] of [['+20% rise', -1000, -1200], ['-20% drop', -1000, -800]] as const) {
+    for (const [a, b] of [[3, 1], [6, 2], [7, 5], [6, 6]] as const) {
+      it(`${name}: ${a} old + ${b} new`, () => { check([[a, from], [b, to]]); });
+    }
+  }
+  it('2-step rise 4/4/4 (+20% each)', () => { check([[4, -1000], [4, -1200], [4, -1440]]); });
+  it('2-step rise 4/4/4 (+10% each)', () => { check([[4, -1000], [4, -1100], [4, -1210]]); });
+  it('hike is visible: latest > previous by >5% from one series charges[]', () => {
+    const s = check([[5, -1000], [1, -1200]]);
+    const [prev, latest] = s.charges.slice(-2);
+    expect(Math.abs(latest!.amountCents)).toBeGreaterThan(Math.abs(prev!.amountCents) * 1.05);
+  });
+  it('irregular amounts at weekly cadence are not a series', () => {
+    const am = [-450, -900, -380, -1300, -520, -700, -410, -1100];
+    const ts = am.map((a, i) => mk(new Date(Date.UTC(2026, 10, 1 + 7 * i)).toISOString().slice(0, 10), a));
+    expect(run(ts, '2026-12-27')).toEqual([]);
+  });
+  it('mid-series outlier is dropped, series continues at prior price', () => {
+    const ts = [...monthsFrom(6).map((d) => mk(d, -1000)), mk('2026-03-25', -3000)];
+    const s = run(ts, '2026-06-30');
+    expect(s).toHaveLength(1);
+    expect(s[0]!.charges).toHaveLength(6);
+  });
+});
+
+describe('detectRecurring edge cases', () => {
+  it('biweekly with a +3d holiday shift still detected (10 paychecks)', () => {
+    const base = Date.UTC(2026, 0, 2) / 86400000;
+    const ds = Array.from({ length: 10 }, (_, i) => base + 14 * i + (i >= 4 && i < 5 ? 3 : 0));
+    const ts = ds.map((d) => mk(new Date(d * 86400000).toISOString().slice(0, 10), 200000));
+    const s = run(ts, '2026-05-25');
+    expect(s).toHaveLength(1);
+    expect(s[0]!.cadence).toBe('biweekly');
+    expect(s[0]!.charges).toHaveLength(10);
+  });
+  it('same-merchant dual subscriptions stay two series with distinct ids', () => {
+    const ds = ['2026-07-05', '2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05', '2026-12-05'];
+    const ts = [...ds.map((d) => mk(d, -699)), ...ds.map((d) => mk(d, -1599))];
+    const s = run(ts, '2026-12-10');
+    expect(s).toHaveLength(2);
+    expect(s.map((x) => x.typicalAmountCents).sort((a, b) => a - b)).toEqual([-1599, -699]);
+    expect(s[0]!.id).not.toBe(s[1]!.id);
+    expect(s.every((x) => x.charges.length === 6)).toBe(true);
+  });
+  it('excludeTxnIds is honored for debt_payment outflows in transfer pairs', () => {
+    const ds = ['2026-09-10', '2026-10-10', '2026-11-10', '2026-12-10'];
+    const out = ds.map((d) => mk(d, -5000, { categoryId: 'debt_payment' }));
+    const pairs = out.map((o) => ({ outTxnId: o.id, inTxnId: `in-${o.id}`, kind: 'debt_payment' as const, dayGap: 0, confidence: 1 }));
+    const kept = detectRecurring(out, { asOf: '2026-12-15', transfers: pairs as never });
+    expect(kept[0]?.kind).toBe('debt_payment');
+    expect(detectRecurring(out, { asOf: '2026-12-15', transfers: pairs as never, excludeTxnIds: out.map((o) => o.id) })).toEqual([]);
+  });
+  it('transfer-category outflows are not series even without transfer pairs', () => {
+    const ds = ['2026-09-10', '2026-10-10', '2026-11-10', '2026-12-10'];
+    expect(run(ds.map((d) => mk(d, -5000, { categoryId: 'transfer' })), '2026-12-15')).toEqual([]);
+  });
+  it('nextExpectedDate does not drift after a short month (31st schedule)', () => {
+    const ts = ['2026-12-31', '2027-01-31', '2027-02-28'].map((d) => mk(d, -1000));
+    expect(run(ts, '2027-03-02')[0]!.nextExpectedDate).toBe('2027-03-31');
+  });
+  it('categoryId is the most common among charges', () => {
+    const ds = ['2026-09-10', '2026-10-10', '2026-11-10', '2026-12-10'];
+    const ts = ds.map((d, i) => mk(d, -1000, { categoryId: i === 0 ? 'entertainment' : 'utilities' }));
+    expect(run(ts, '2026-12-15')[0]!.categoryId).toBe('utilities');
+  });
+});
