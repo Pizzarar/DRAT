@@ -1,0 +1,419 @@
+/**
+ * Monthly simulator.
+ *
+ * Cycles are calendar months starting at input.startMonth. Per debt, per month:
+ *
+ *   opening → + interest (+ fee) (+ dated charges/credits) → − payment
+ *           → (+ back interest at a deferred-promo cliff) → closing
+ *
+ * Payment allocation each month:
+ *   1. every open debt gets its minimum payment (paid even if the budget is short;
+ *      the gap is reported as budgetShortfallCents);
+ *   2. extra = budget − Σ minimums goes to debts in `orderFor()` order, spilling
+ *      to the next debt once one is paid off (freed minimums roll over because
+ *      the budget is fixed);
+ *   3. anything left once every debt is at 0 → savingsDepositCents.
+ *
+ * Interest source rule (keeps projections from spamming "assumed"): a cycle at or
+ * before input.actualsThroughMonth is "observed" — without dated txns its interest
+ * is `assumed` (constant-balance guess about the past). Later cycles are
+ * projections, whose constant in-cycle balance is the model itself → `derived`.
+ *
+ * Provenance shape: ledger numbers are plain cents; Resolved values (interest,
+ * fee, shadow interest, back interest, totals) carry shallow math. A later
+ * month's opening balance is a derived leaf ("closing balance of <prev month>",
+ * input = the starting balance) rather than a nested chain, so the result stays
+ * linear in size when serialised to JSON.
+ *
+ * Pure and deterministic: no Date.now, no randomness, stable iteration order.
+ */
+import { addMonths, compareMonths, isValidMonth, monthIndex, parseDate, type Month } from "./calendar.js";
+import { cycleInterest, sortTxns } from "./interest.js";
+import { applyBps, assertBps, assertCents, assertNonNegativeCents, type Cents } from "./money.js";
+import { backInterestAtCliff, chargedApr, priorShadow, transferFee, validatePromo } from "./promo.js";
+import { derived, stated, type Resolved } from "./resolved.js";
+import type {
+  DatedTxn,
+  Debt,
+  DebtMonth,
+  DebtTotals,
+  MinPaymentRule,
+  MonthRow,
+  Plan,
+  SimInput,
+  SimResult,
+} from "./types.js";
+
+export const DEFAULT_MAX_MONTHS = 600;
+
+/** What an ordering strategy sees for one month (E4 plugs named strategies in here). */
+export interface OrderContext {
+  month: Month;
+  /** Debts with something owed this month, in input order. */
+  open: ReadonlyArray<{ debt: Debt; owedCents: Cents; minPaymentCents: Cents }>;
+}
+
+/**
+ * The single seam for "which debt gets extra money first". E3: plan.order, then
+ * any debts it doesn't list in input order. Returns debt ids.
+ */
+export function orderFor(ctx: OrderContext, plan: Plan): string[] {
+  const out: string[] = [];
+  const openIds = new Set(ctx.open.map((o) => o.debt.id));
+  for (const id of plan.order) if (openIds.has(id)) out.push(id);
+  for (const o of ctx.open) if (!out.includes(o.debt.id)) out.push(o.debt.id);
+  return out;
+}
+
+/** Minimum payment from the statement balance (opening + interest + fees + charges). */
+export function minimumPayment(rule: MinPaymentRule, statementCents: Cents, interestAndFeesCents: Cents): Cents {
+  if (statementCents <= 0) return 0;
+  let m: Cents;
+  switch (rule.kind) {
+    case "fixed":
+      m = rule.amountCents;
+      break;
+    case "percent":
+      m = Math.max(rule.floorCents, applyBps(statementCents, rule.pctBps));
+      break;
+    case "percentPlusInterest":
+      m = Math.max(rule.floorCents, applyBps(statementCents, rule.pctBps) + interestAndFeesCents);
+      break;
+  }
+  return Math.min(m, statementCents);
+}
+
+interface DebtState {
+  debt: Debt;
+  balance: Cents;
+  txnsByMonth: Map<Month, DatedTxn[]>;
+  interests: Resolved<Cents>[];
+  fees: Resolved<Cents>[];
+  backs: Resolved<Cents>[];
+  charges: Resolved<Cents>[];
+  accruals: Resolved<Cents>[];
+  chargesCents: Cents;
+  paidCents: Cents;
+  payoffMonth: Month | null;
+  hadRow: boolean;
+}
+
+interface Pending {
+  st: DebtState;
+  row: Omit<DebtMonth, "paymentCents" | "closingCents" | "backInterest" | "negativeAmortization">;
+  statementCents: Cents;
+}
+
+export function simulate(input: SimInput, plan: Plan): SimResult {
+  validate(input, plan);
+  const maxMonths = input.maxMonths ?? DEFAULT_MAX_MONTHS;
+  const budget = plan.monthlyBudget.value;
+
+  const states: DebtState[] = input.debts.map((debt) => {
+    const prior = priorShadow(debt, input.startMonth);
+    return {
+      debt,
+      balance: debt.balance.value,
+      txnsByMonth: new Map(),
+      interests: [],
+      fees: [],
+      backs: [],
+      charges: [],
+      accruals: prior ? [prior] : [],
+      chargesCents: 0,
+      paidCents: 0,
+      payoffMonth: null,
+      hadRow: false,
+    };
+  });
+  const byId = new Map(states.map((s) => [s.debt.id, s]));
+  let lastTxnIdx = -Infinity;
+  for (const t of sortTxns(input.txns ?? [])) {
+    const m = parseDate(t.date).month;
+    if (compareMonths(m, input.startMonth) < 0) continue; // before the simulation: already in the balance
+    const map = byId.get(t.debtId)!.txnsByMonth;
+    const list = map.get(m) ?? [];
+    list.push(t);
+    map.set(m, list);
+    lastTxnIdx = Math.max(lastTxnIdx, monthIndex(m));
+  }
+
+  const months: MonthRow[] = [];
+  let capped = false;
+  for (let i = 0; ; i++) {
+    const month = addMonths(input.startMonth, i);
+    const pendingWork = states.some((s) => s.balance > 0) || monthIndex(month) <= lastTxnIdx;
+    if (!pendingWork) break;
+    if (i >= maxMonths) {
+      capped = true;
+      break;
+    }
+    months.push(simulateMonth(input, plan, budget, states, month, i));
+  }
+
+  return buildResult(input, plan, states, months, capped);
+}
+
+function simulateMonth(
+  input: SimInput,
+  plan: Plan,
+  budget: Cents,
+  states: DebtState[],
+  month: Month,
+  i: number,
+): MonthRow {
+  const basis =
+    input.actualsThroughMonth !== undefined && compareMonths(month, input.actualsThroughMonth) <= 0
+      ? "observed"
+      : "projected";
+  const prev = addMonths(month, -1);
+
+  // 1. Post interest, fees and charges; compute minimums.
+  const pending: Pending[] = [];
+  for (const st of states) {
+    const { debt } = st;
+    const txns = st.txnsByMonth.get(month) ?? [];
+    if (st.balance <= 0 && txns.length === 0) continue;
+    const opening = st.balance;
+    const openingR: Resolved<Cents> =
+      i === 0
+        ? debt.balance
+        : derived(opening, `closing balance of ${prev} (ledger row)`, [debt.balance], {
+            label: `${debt.name} opening balance ${month}`,
+          });
+    const rate = chargedApr(debt, month);
+    const interest = cycleInterest({
+      opening: openingR,
+      apr: rate.apr,
+      month,
+      txns,
+      basis,
+      label: `${debt.name} interest ${month}`,
+    });
+    let shadow: Resolved<Cents> | null = null;
+    if (rate.promo === "deferred") {
+      shadow = cycleInterest({
+        opening: openingR,
+        apr: debt.apr,
+        month,
+        txns,
+        basis,
+        label: `${debt.name} deferred (shadow) interest ${month}`,
+      });
+      st.accruals.push(shadow);
+    }
+    const fee = transferFee(debt, openingR, month);
+    let chargesCents = 0;
+    for (const t of txns) {
+      chargesCents += t.amountCents;
+      st.charges.push(stated(t.amountCents, [{ kind: "txn", id: t.id }], { label: `${debt.name} transaction ${t.date}` }));
+    }
+    const feeCents = fee?.value ?? 0;
+    const statementCents = assertCents(opening + interest.value + feeCents + chargesCents, `${debt.id} balance`);
+    const minPaymentCents = minimumPayment(debt.minPayment, statementCents, interest.value + feeCents);
+
+    st.interests.push(interest);
+    if (fee) st.fees.push(fee);
+    st.chargesCents += chargesCents;
+    pending.push({
+      st,
+      statementCents,
+      row: {
+        debtId: debt.id,
+        openingCents: opening,
+        interest,
+        fee,
+        chargesCents,
+        minPaymentCents,
+        shadowInterest: shadow,
+        promo: rate.promo,
+      },
+    });
+  }
+
+  // 2. Allocate the budget: minimums first, then extra in strategy order.
+  const pay = new Map<string, Cents>();
+  let minimumsCents = 0;
+  for (const p of pending) {
+    pay.set(p.st.debt.id, p.row.minPaymentCents);
+    minimumsCents += p.row.minPaymentCents;
+  }
+  const budgetShortfallCents = Math.max(0, minimumsCents - budget);
+  let extra = Math.max(0, budget - minimumsCents);
+  const ctx: OrderContext = {
+    month,
+    open: pending.map((p) => ({ debt: p.st.debt, owedCents: p.statementCents, minPaymentCents: p.row.minPaymentCents })),
+  };
+  const pendingById = new Map(pending.map((p) => [p.st.debt.id, p]));
+  for (const id of orderFor(ctx, plan)) {
+    if (extra <= 0) break;
+    const p = pendingById.get(id);
+    if (!p) continue;
+    const already = pay.get(id)!;
+    const add = Math.min(extra, Math.max(0, p.statementCents - already));
+    pay.set(id, already + add);
+    extra -= add;
+  }
+  const savingsDepositCents = extra;
+
+  // 3. Apply payments, post back interest at a deferred cliff, close the month.
+  const debts: DebtMonth[] = [];
+  let paymentsCents = 0;
+  for (const p of pending) {
+    const { st } = p;
+    const paymentCents = pay.get(st.debt.id)!;
+    let closingCents = p.statementCents - paymentCents;
+    const back = backInterestAtCliff(st.debt, month, closingCents, st.accruals);
+    if (back) {
+      st.backs.push(back);
+      closingCents = assertCents(closingCents + back.value, `${st.debt.id} balance`);
+    }
+    st.balance = closingCents;
+    st.paidCents += paymentCents;
+    st.hadRow = true;
+    paymentsCents += paymentCents;
+    if (closingCents > 0) st.payoffMonth = null;
+    else if (st.payoffMonth === null) st.payoffMonth = month;
+    debts.push({
+      ...p.row,
+      paymentCents,
+      backInterest: back,
+      closingCents,
+      negativeAmortization: paymentCents < p.row.interest.value,
+    });
+  }
+
+  return {
+    month,
+    debts,
+    budgetCents: budget,
+    minimumsCents,
+    paymentsCents,
+    savingsDepositCents,
+    budgetShortfallCents,
+  };
+}
+
+function buildResult(input: SimInput, plan: Plan, states: DebtState[], months: MonthRow[], capped: boolean): SimResult {
+  const n = months.length;
+  const lastMonth = n > 0 ? months[n - 1]!.month : null;
+  const sum = (rs: readonly Resolved<Cents>[]) => rs.reduce((a, r) => a + r.value, 0);
+
+  const perDebt: DebtTotals[] = states.map((st) => {
+    const { debt } = st;
+    const name = debt.name;
+    const interest = derived(sum(st.interests), `Σ monthly interest over ${st.interests.length} months`, st.interests, {
+      label: `${name} total interest`,
+    });
+    const backInterest = derived(
+      sum(st.backs),
+      st.backs.length > 0 ? "Σ deferred interest posted at promo end" : "no deferred interest posted",
+      st.backs,
+      { label: `${name} total deferred (back) interest` },
+    );
+    const fees = derived(sum(st.fees), st.fees.length > 0 ? "Σ fees posted" : "no fees posted", st.fees, {
+      label: `${name} total fees`,
+    });
+    const charges = derived(
+      sum(st.charges),
+      st.charges.length > 0 ? "Σ dated transactions (+charges / −credits)" : "no dated transactions",
+      st.charges,
+      { label: `${name} net charges` },
+    );
+    const ending = derived(
+      st.balance,
+      lastMonth ? `closing balance of ${lastMonth}` : "starting balance (nothing simulated)",
+      [debt.balance],
+      { label: `${name} ending balance` },
+    );
+    // Conservation identity; assert it so a bookkeeping bug can never ship silently.
+    const identity = debt.balance.value + interest.value + backInterest.value + fees.value + charges.value - st.balance;
+    if (identity !== st.paidCents) {
+      throw new Error(`engine invariant broken for ${debt.id}: paid ${st.paidCents} ≠ identity ${identity}`);
+    }
+    const paid = derived(
+      st.paidCents,
+      "starting balance + interest + back interest + fees + charges − ending balance",
+      [debt.balance, interest, backInterest, fees, charges, ending],
+      { label: `${name} total paid` },
+    );
+    return {
+      debtId: debt.id,
+      payoffMonth: st.hadRow && st.balance <= 0 ? st.payoffMonth : null,
+      interest,
+      backInterest,
+      fees,
+      charges,
+      paid,
+      startingCents: debt.balance.value,
+      endingCents: st.balance,
+    };
+  });
+
+  const total = (pick: (d: DebtTotals) => Resolved<Cents>, label: string) => {
+    const parts = perDebt.map(pick);
+    return derived(sum(parts), `Σ over ${parts.length} debts`, parts, { label });
+  };
+  const savingsMonths = months.filter((m) => m.savingsDepositCents > 0).length;
+  const totals = {
+    totalInterest: total((d) => d.interest, "Total interest"),
+    totalBackInterest: total((d) => d.backInterest, "Total deferred (back) interest"),
+    totalFees: total((d) => d.fees, "Total fees"),
+    totalCharges: total((d) => d.charges, "Total net charges"),
+    totalPaid: total((d) => d.paid, "Total paid"),
+    totalSavingsDeposits: derived(
+      months.reduce((a, m) => a + m.savingsDepositCents, 0),
+      `Σ budget left after all debts were paid (${savingsMonths} months)`,
+      [plan.monthlyBudget],
+      { label: "Total to savings" },
+    ),
+  };
+
+  const allClear = states.every((s) => s.balance <= 0);
+  let payoffMonth: Month | null = null;
+  if (!capped && allClear && n > 0) {
+    for (const d of perDebt) {
+      if (d.payoffMonth !== null && (payoffMonth === null || compareMonths(d.payoffMonth, payoffMonth) > 0)) {
+        payoffMonth = d.payoffMonth;
+      }
+    }
+  }
+
+  return { startMonth: input.startMonth, months, totals, perDebt, payoffMonth, capped };
+}
+
+function validate(input: SimInput, plan: Plan): void {
+  if (!isValidMonth(input.startMonth)) throw new RangeError(`startMonth "${input.startMonth}" must be YYYY-MM`);
+  if (input.actualsThroughMonth !== undefined && !isValidMonth(input.actualsThroughMonth)) {
+    throw new RangeError(`actualsThroughMonth "${input.actualsThroughMonth}" must be YYYY-MM`);
+  }
+  const maxMonths = input.maxMonths ?? DEFAULT_MAX_MONTHS;
+  if (!Number.isSafeInteger(maxMonths) || maxMonths < 0) throw new RangeError("maxMonths must be a non-negative integer");
+  const ids = new Set<string>();
+  for (const d of input.debts) {
+    if (ids.has(d.id)) throw new RangeError(`duplicate debt id "${d.id}"`);
+    ids.add(d.id);
+    assertNonNegativeCents(d.balance.value, `debt ${d.id} balance`);
+    assertNonNegativeCents(d.apr.value, `debt ${d.id} APR`);
+    assertBps(d.apr.value, `debt ${d.id} APR`);
+    const r = d.minPayment;
+    if (r.kind === "fixed") assertNonNegativeCents(r.amountCents, `debt ${d.id} fixed minimum`);
+    else {
+      assertBps(r.pctBps, `debt ${d.id} minimum %`);
+      assertNonNegativeCents(r.floorCents, `debt ${d.id} minimum floor`);
+    }
+    validatePromo(d);
+  }
+  for (const t of input.txns ?? []) {
+    if (!ids.has(t.debtId)) throw new RangeError(`txn ${t.id} references unknown debt "${t.debtId}"`);
+    parseDate(t.date);
+    assertCents(t.amountCents, `txn ${t.id} amount`);
+  }
+  assertNonNegativeCents(plan.monthlyBudget.value, "monthly budget");
+  const seen = new Set<string>();
+  for (const id of plan.order) {
+    if (!ids.has(id)) throw new RangeError(`plan.order references unknown debt "${id}"`);
+    if (seen.has(id)) throw new RangeError(`plan.order lists "${id}" twice`);
+    seen.add(id);
+  }
+}
