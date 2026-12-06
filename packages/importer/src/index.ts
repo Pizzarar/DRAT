@@ -65,3 +65,31 @@ export {
 } from './parse/index.js';
 
 export type { ParseCsvOptions, ParseOfxOptions } from './parse/index.js';
+
+export { MemoryLedgerStore, type LedgerStore, type MemoryLedgerStoreOptions } from './ledger.js';
+export type {
+  BatchStatus,
+  ImportOptions,
+  ImportResult,
+  LedgerAccount,
+  LedgerBalance,
+  LedgerStatement,
+  LedgerTxn,
+  NewAccount,
+  NewStatement,
+  NewTxn,
+  ReviewItem,
+  ReviewItemKind,
+  StatementPatch,
+  StatementReconcile,
+  TxnRange,
+} from './ledger-types.js';
+export {
+  computeDedupeKeys,
+  fileSha256,
+  normalizeDescription,
+  sha256Hex,
+  type DedupeKey,
+} from './dedupe.js';
+export { GAP_FORMULA, computeReconcile, reconcileAccount, reviewItemsFor } from './reconcile.js';
+export { NEAR_MATCH_DAYS, importStatement, importStatements } from './importer.js';
