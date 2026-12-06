@@ -63,6 +63,10 @@ for (const { name, make } of storeFactories) {
         expect(actual, acct.id).toEqual(expected);
       }
       expect(counts).toEqual({ chk: 307, sav: 26, cca: 375, ccb: 54 });
+      // The secondary rowKey / near-match checks raise no false positives on the fixture set
+      // (OFX and CSV months never overlap there).
+      const dupKinds = results.flatMap((r) => r.reviewItems).filter((i) => i.kind === 'likely-duplicate' || i.kind === 'possible-duplicate');
+      expect(dupKinds).toEqual([]);
 
       expect(truth.duplicates.length).toBeGreaterThan(0);
       for (const d of truth.duplicates) {
