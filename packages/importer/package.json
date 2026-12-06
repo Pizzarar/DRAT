@@ -1,0 +1,19 @@
+{
+  "name": "@clearpath/importer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Platform-free statement parsers (OFX/QFX + CSV mapping profiles) and import contracts for Clearpath",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}
