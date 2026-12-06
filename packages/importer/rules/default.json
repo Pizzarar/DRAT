@@ -36,7 +36,7 @@
   },
   {
     "id": "fees-tax-prep",
-    "pattern": "\\b(?:tax\\s+prep|turbotax|h&r\\s+block|jackson\\s+hewitt|cpa\\s+fee)\\b",
+    "pattern": "\\b(?:turbotax|h&r\\s+block|jackson\\s+hewitt|cpa\\s+fee)\\b",
     "categoryId": "fees"
   },
   {
@@ -51,7 +51,7 @@
   },
   {
     "id": "utilities-electric-gas",
-    "pattern": "\\b(?:electric|power\\s+co(?:mpany)?|natural\\s+gas|gas\\s+co(?:mpany)?|utilit(?:y|ies)|pg&e|con\\s*ed(?:ison)?|southwest\\s+gas|pacific\\s+gas|socalgas|duke\\s+energy|xcel\\s+energy|atmos\\s+energy|dominion\\s+energy|centerpoint\\s+energy|national\\s+grid|pse&g|comed|fpl)\\b",
+    "pattern": "\\b(?:electric|power\\s+co(?:mpany)?|natural\\s+gas|gas\\s+co(?:mpany)?|utilit(?:y|ies)|pg&e|con\\s*ed(?:ison)?|southwest\\s+gas|pacific\\s+gas|socalgas|puget\\s+sound\\s+energy|duke\\s+energy|energy\\s+(?:co|company|services)|xcel\\s+energy|atmos\\s+energy|dominion\\s+energy|centerpoint\\s+energy|national\\s+grid|pse&g|comed|fpl)\\b",
     "categoryId": "utilities"
   },
   {

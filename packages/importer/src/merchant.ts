@@ -66,6 +66,9 @@ const ONE_WORD_CITY_STATE_TAIL = new RegExp(
 const TRAILING_STORE_OR_DIGITS =
   /(?:,\s*|\s+)(?:(?:STORE|STR|LOC|UNIT|NO\.?)\s*#?\d+|#\d+|[A-Z]-?\d{3,}|\d{3,})\s*$/i;
 
+// Store number followed by a lone city word whose state was truncated off (e.g. "0098 PORTLAND", "57446 TACOMA")
+const STORE_NUMBER_AND_BARE_CITY_TAIL = /\s+(?:#\d+|\d{3,})\s+[A-Z][A-Z.'-]{2,}\s*$/i;
+
 // Inline store numbers like "#4471" (including attached "BP#8372648") or long digit runs (5+ digits)
 const INLINE_STORE_NUMBER = /\s*#\d+\b/g;
 const INLINE_LONG_DIGITS = /\s+\d{5,}\b/g;
@@ -215,6 +218,8 @@ export function normalizeMerchant(
   } else if (ONE_WORD_CITY_STATE_TAIL.test(s)) {
     s = stripIfNonEmpty(s, ONE_WORD_CITY_STATE_TAIL);
   }
+
+  s = stripIfNonEmpty(s, STORE_NUMBER_AND_BARE_CITY_TAIL);
 
   // 6. Strip domain TLDs/paths on domain-named merchants (e.g. "NETFLIX.COM", "APPLE.COM/BILL")
   s = stripIfNonEmpty(s, DOMAIN_TLD_AND_PATH);

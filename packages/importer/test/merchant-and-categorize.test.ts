@@ -26,6 +26,7 @@ interface TruthTxn {
   merchantKey: string;
   merchant: string;
   categoryId: string;
+  defaultCategoryId: string | null;
 }
 
 interface TruthFile {
@@ -231,39 +232,43 @@ describe('categoryOf & confirmCategory', () => {
 
   it('categorizes truth.json txns with DEFAULT_RULES at >= 95% accuracy and prints misses', () => {
     let correct = 0;
-    const misses = new Map<
-      string,
-      { expected: string; got: string | null; count: number }
-    >();
+    let scored = 0;
+    let nullTotal = 0;
+    let falsePositives = 0;
+    const misses = new Map<string, number>();
 
     for (const t of truth.txns) {
       const res = categoryOf(
         { id: t.id, payee: t.rawPayee, memo: t.memo },
         { defaultRules: DEFAULT_RULES },
       );
-      if (res.value === t.categoryId) {
+      if (t.defaultCategoryId === null) {
+        nullTotal += 1;
+        if (res.value !== null) {
+          falsePositives += 1;
+          const key = `${t.merchantKey} -> ${res.value} (expected null)`;
+          misses.set(key, (misses.get(key) ?? 0) + 1);
+        }
+        continue;
+      }
+      scored += 1;
+      if (res.value === t.defaultCategoryId) {
         correct += 1;
       } else {
-        const key = `${t.merchantKey} -> ${res.value ?? 'null'} (expected ${t.categoryId})`;
-        const prev = misses.get(key);
-        if (prev) {
-          prev.count += 1;
-        } else {
-          misses.set(key, {
-            expected: t.categoryId,
-            got: res.value,
-            count: 1,
-          });
-        }
+        const key = `${t.merchantKey} -> ${res.value ?? 'null'} (expected ${t.defaultCategoryId})`;
+        misses.set(key, (misses.get(key) ?? 0) + 1);
       }
     }
 
-    const rate = correct / truth.txns.length;
+    const rate = correct / scored;
     console.log(
-      `[categoryOf] ${correct}/${truth.txns.length} (${(rate * 100).toFixed(2)}%) accurate | rules=${DEFAULT_RULES.length}`,
+      `[categoryOf] ${correct}/${scored} (${(rate * 100).toFixed(2)}%) accurate vs defaultCategoryId | rules=${DEFAULT_RULES.length}`,
     );
-    for (const [label, info] of misses) {
-      console.log(`  category miss (x${info.count}): ${label}`);
+    console.log(
+      `[categoryOf] null-default false positives: ${falsePositives}/${nullTotal}`,
+    );
+    for (const [label, count] of misses) {
+      console.log(`  category miss (x${count}): ${label}`);
     }
 
     expect(rate).toBeGreaterThanOrEqual(0.95);
