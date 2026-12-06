@@ -13,7 +13,7 @@
  *   startMonth when that month is inside the simulation.
  */
 import { compareMonths, isValidMonth, type Month } from "./calendar.js";
-import { applyBps, assertBps, assertNonNegativeCents, type Bps, type Cents } from "./money.js";
+import { addCents, applyBps, assertNonNegativeBps, assertNonNegativeCents, type Bps, type Cents } from "./money.js";
 import { assumed, derived, type Resolved } from "./resolved.js";
 import type { Debt, Promo, PromoKind } from "./types.js";
 
@@ -28,9 +28,9 @@ export function validatePromo(debt: Debt): void {
   }
   if (p.kind === "reduced") {
     if (p.aprBps === undefined) throw new RangeError(`debt ${debt.id}: reduced promo needs aprBps`);
-    assertBps(p.aprBps.value, `debt ${debt.id} promo APR`);
+    assertNonNegativeBps(p.aprBps.value, `debt ${debt.id} promo APR`);
   }
-  if (p.transferFeeBps !== undefined) assertBps(p.transferFeeBps.value, `debt ${debt.id} transfer fee`);
+  if (p.transferFeeBps !== undefined) assertNonNegativeBps(p.transferFeeBps.value, `debt ${debt.id} transfer fee`);
   if (p.shadowAccruedBefore !== undefined) {
     assertNonNegativeCents(p.shadowAccruedBefore.value, `debt ${debt.id} prior shadow interest`);
   }
@@ -117,7 +117,7 @@ export function backInterestAtCliff(
   const label = `${debt.name} deferred interest at promo end`;
   if (closingCents > 0) {
     let sum = 0;
-    for (const a of accruals) sum += a.value;
+    for (const a of accruals) sum = addCents(sum, a.value, `${debt.id} deferred interest`);
     return derived(sum, `Σ shadow interest accrued ${p.startMonth}..${p.endMonth} (balance > 0 at promo end)`, [...accruals], {
       label,
     });
