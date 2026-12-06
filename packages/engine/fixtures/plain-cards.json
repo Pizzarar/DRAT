@@ -1,0 +1,75 @@
+{
+  "name": "Plain cards (3 debts, no promos)",
+  "input": {
+    "startMonth": "2027-01",
+    "debts": [
+      {
+        "id": "visa",
+        "name": "Visa",
+        "balance": {
+          "value": 500000,
+          "source": "statement",
+          "label": "Visa balance",
+          "from": [{ "kind": "balance", "id": "01938a2b-0000-7000-8000-000000000001" }]
+        },
+        "apr": {
+          "value": 2400,
+          "source": "statement",
+          "label": "Visa APR",
+          "from": [{ "kind": "statement", "id": "01938a2b-0000-7000-8000-000000000002" }]
+        },
+        "minPayment": { "kind": "fixed", "amountCents": 10000 }
+      },
+      {
+        "id": "car",
+        "name": "Auto Loan",
+        "balance": {
+          "value": 100000,
+          "source": "statement",
+          "label": "Auto Loan balance",
+          "from": [{ "kind": "balance", "id": "01938a2b-0000-7000-8000-000000000003" }]
+        },
+        "apr": {
+          "value": 600,
+          "source": "statement",
+          "label": "Auto Loan APR",
+          "from": [{ "kind": "statement", "id": "01938a2b-0000-7000-8000-000000000004" }]
+        },
+        "minPayment": { "kind": "fixed", "amountCents": 5000 }
+      },
+      {
+        "id": "mc",
+        "name": "Mastercard",
+        "balance": {
+          "value": 300000,
+          "source": "statement",
+          "label": "Mastercard balance",
+          "from": [{ "kind": "balance", "id": "01938a2b-0000-7000-8000-000000000005" }]
+        },
+        "apr": {
+          "value": 1800,
+          "source": "statement",
+          "label": "Mastercard APR",
+          "from": [{ "kind": "statement", "id": "01938a2b-0000-7000-8000-000000000006" }]
+        },
+        "minPayment": { "kind": "fixed", "amountCents": 7500 }
+      }
+    ]
+  },
+  "plan": {
+    "monthlyBudget": {
+      "value": 40000,
+      "source": "user",
+      "label": "Monthly budget",
+      "from": [{ "kind": "override", "id": "01938a2b-0000-7000-8000-000000000007" }]
+    },
+    "strategy": "avalanche"
+  },
+  "goals": {
+    "payoffBy": "2028-12",
+    "saveBy": {
+      "targetCents": 300000,
+      "month": "2030-06"
+    }
+  }
+}

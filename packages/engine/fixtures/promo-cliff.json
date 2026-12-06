@@ -1,0 +1,81 @@
+{
+  "name": "Deferred-interest promo cliff + unfunded emergency fund",
+  "input": {
+    "startMonth": "2027-01",
+    "debts": [
+      {
+        "id": "visa",
+        "name": "Visa",
+        "balance": {
+          "value": 350000,
+          "source": "statement",
+          "label": "Visa balance",
+          "from": [{ "kind": "balance", "id": "01938a2b-0000-7000-8000-000000000101" }]
+        },
+        "apr": {
+          "value": 2400,
+          "source": "statement",
+          "label": "Visa APR",
+          "from": [{ "kind": "statement", "id": "01938a2b-0000-7000-8000-000000000102" }]
+        },
+        "minPayment": { "kind": "fixed", "amountCents": 8500 }
+      },
+      {
+        "id": "store",
+        "name": "Store Promo",
+        "balance": {
+          "value": 180000,
+          "source": "statement",
+          "label": "Store Promo balance",
+          "from": [{ "kind": "balance", "id": "01938a2b-0000-7000-8000-000000000103" }]
+        },
+        "apr": {
+          "value": 2999,
+          "source": "statement",
+          "label": "Store Promo APR",
+          "from": [{ "kind": "statement", "id": "01938a2b-0000-7000-8000-000000000104" }]
+        },
+        "minPayment": { "kind": "fixed", "amountCents": 4000 },
+        "promo": {
+          "kind": "deferred",
+          "startMonth": "2026-10",
+          "endMonth": "2027-06",
+          "shadowAccruedBefore": {
+            "value": 13500,
+            "source": "statement",
+            "label": "Store Promo deferred interest accrued before 2027-01",
+            "from": [{ "kind": "statement", "id": "01938a2b-0000-7000-8000-000000000105" }]
+          }
+        }
+      }
+    ],
+    "savingsStart": {
+      "value": 20000,
+      "source": "statement",
+      "label": "Savings at start",
+      "from": [{ "kind": "balance", "id": "01938a2b-0000-7000-8000-000000000106" }]
+    },
+    "monthlyExpenses": {
+      "value": 100000,
+      "source": "assumed",
+      "range": { "lo": 50000, "hi": 220000 },
+      "label": "Monthly living expenses (estimate)"
+    }
+  },
+  "plan": {
+    "monthlyBudget": {
+      "value": 65000,
+      "source": "user",
+      "label": "Monthly budget",
+      "from": [{ "kind": "override", "id": "01938a2b-0000-7000-8000-000000000107" }]
+    },
+    "strategy": "avalanche"
+  },
+  "goals": {
+    "payoffBy": "2027-10",
+    "saveBy": {
+      "targetCents": 250000,
+      "month": "2028-06"
+    }
+  }
+}
