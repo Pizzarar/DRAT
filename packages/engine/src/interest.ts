@@ -18,7 +18,7 @@
  * The result is rounded half-even once (one posting).
  */
 import { daysInMonth, parseDate, type Month } from "./calendar.js";
-import { BPS_PER_UNIT, DAYS_PER_YEAR, assertBps, assertCents, divHalfEven, type Bps, type Cents } from "./money.js";
+import { BPS_PER_UNIT, DAYS_PER_YEAR, assertCents, assertNonNegativeBps, divHalfEven, type Bps, type Cents } from "./money.js";
 import { assumed, derived, stated, unionRefs, type Resolved } from "./resolved.js";
 import type { DatedTxn } from "./types.js";
 
@@ -45,7 +45,7 @@ export const FORMULA_CONST = "opening balance × APR ÷ 365 × days in cycle";
 export function cycleInterest(args: CycleInterestArgs): Resolved<Cents> {
   const { opening, apr, month } = args;
   assertCents(opening.value, "opening balance");
-  assertBps(apr.value, "APR");
+  assertNonNegativeBps(apr.value, "APR");
   const days = daysInMonth(month);
   const inCycle = sortTxns((args.txns ?? []).filter((t) => parseDate(t.date).month === month));
   const labelOpt = args.label === undefined ? {} : { label: args.label };

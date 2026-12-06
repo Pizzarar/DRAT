@@ -29,7 +29,7 @@
  */
 import { addMonths, compareMonths, isValidMonth, monthIndex, parseDate, type Month } from "./calendar.js";
 import { cycleInterest, sortTxns } from "./interest.js";
-import { applyBps, assertBps, assertCents, assertNonNegativeCents, type Cents } from "./money.js";
+import { addCents, applyBps, assertCents, assertNonNegativeBps, assertNonNegativeCents, sumCents, type Cents } from "./money.js";
 import { backInterestAtCliff, chargedApr, priorShadow, transferFee, validatePromo } from "./promo.js";
 import { derived, stated, type Resolved } from "./resolved.js";
 import type {
@@ -205,16 +205,16 @@ function simulateMonth(
     const fee = transferFee(debt, openingR, month);
     let chargesCents = 0;
     for (const t of txns) {
-      chargesCents += t.amountCents;
+      chargesCents = addCents(chargesCents, t.amountCents, `${debt.id} charges`);
       st.charges.push(stated(t.amountCents, [{ kind: "txn", id: t.id }], { label: `${debt.name} transaction ${t.date}` }));
     }
     const feeCents = fee?.value ?? 0;
-    const statementCents = assertCents(opening + interest.value + feeCents + chargesCents, `${debt.id} balance`);
+    const statementCents = assertCents(sumCents([opening, interest.value, feeCents, chargesCents]), `${debt.id} balance`);
     const minPaymentCents = minimumPayment(debt.minPayment, statementCents, interest.value + feeCents);
 
     st.interests.push(interest);
     if (fee) st.fees.push(fee);
-    st.chargesCents += chargesCents;
+    st.chargesCents = addCents(st.chargesCents, chargesCents, `${debt.id} charges`);
     pending.push({
       st,
       statementCents,
@@ -236,7 +236,7 @@ function simulateMonth(
   let minimumsCents = 0;
   for (const p of pending) {
     pay.set(p.st.debt.id, p.row.minPaymentCents);
-    minimumsCents += p.row.minPaymentCents;
+    minimumsCents = addCents(minimumsCents, p.row.minPaymentCents, "minimums");
   }
   const budgetShortfallCents = Math.max(0, minimumsCents - budget);
   let extra = Math.max(0, budget - minimumsCents);
@@ -269,11 +269,13 @@ function simulateMonth(
       closingCents = assertCents(closingCents + back.value, `${st.debt.id} balance`);
     }
     st.balance = closingCents;
-    st.paidCents += paymentCents;
+    st.paidCents = addCents(st.paidCents, paymentCents, `${st.debt.id} total paid`);
     st.hadRow = true;
-    paymentsCents += paymentCents;
+    paymentsCents = addCents(paymentsCents, paymentCents, "payments");
+    // A new payoff month when this cycle owed something (a re-charged debt paid off
+    // again moves it forward); a credit-only cycle keeps the earlier one.
     if (closingCents > 0) st.payoffMonth = null;
-    else if (st.payoffMonth === null) st.payoffMonth = month;
+    else if (p.statementCents > 0 || st.payoffMonth === null) st.payoffMonth = month;
     debts.push({
       ...p.row,
       paymentCents,
@@ -297,7 +299,7 @@ function simulateMonth(
 function buildResult(input: SimInput, plan: Plan, states: DebtState[], months: MonthRow[], capped: boolean): SimResult {
   const n = months.length;
   const lastMonth = n > 0 ? months[n - 1]!.month : null;
-  const sum = (rs: readonly Resolved<Cents>[]) => rs.reduce((a, r) => a + r.value, 0);
+  const sum = (rs: readonly Resolved<Cents>[]) => sumCents(rs.map((r) => r.value));
 
   const perDebt: DebtTotals[] = states.map((st) => {
     const { debt } = st;
@@ -327,7 +329,7 @@ function buildResult(input: SimInput, plan: Plan, states: DebtState[], months: M
       { label: `${name} ending balance` },
     );
     // Conservation identity; assert it so a bookkeeping bug can never ship silently.
-    const identity = debt.balance.value + interest.value + backInterest.value + fees.value + charges.value - st.balance;
+    const identity = sumCents([debt.balance.value, interest.value, backInterest.value, fees.value, charges.value, -st.balance]);
     if (identity !== st.paidCents) {
       throw new Error(`engine invariant broken for ${debt.id}: paid ${st.paidCents} ≠ identity ${identity}`);
     }
@@ -362,7 +364,7 @@ function buildResult(input: SimInput, plan: Plan, states: DebtState[], months: M
     totalCharges: total((d) => d.charges, "Total net charges"),
     totalPaid: total((d) => d.paid, "Total paid"),
     totalSavingsDeposits: derived(
-      months.reduce((a, m) => a + m.savingsDepositCents, 0),
+      sumCents(months.map((m) => m.savingsDepositCents)),
       `Σ budget left after all debts were paid (${savingsMonths} months)`,
       [plan.monthlyBudget],
       { label: "Total to savings" },
@@ -394,12 +396,11 @@ function validate(input: SimInput, plan: Plan): void {
     if (ids.has(d.id)) throw new RangeError(`duplicate debt id "${d.id}"`);
     ids.add(d.id);
     assertNonNegativeCents(d.balance.value, `debt ${d.id} balance`);
-    assertNonNegativeCents(d.apr.value, `debt ${d.id} APR`);
-    assertBps(d.apr.value, `debt ${d.id} APR`);
+    assertNonNegativeBps(d.apr.value, `debt ${d.id} APR`);
     const r = d.minPayment;
     if (r.kind === "fixed") assertNonNegativeCents(r.amountCents, `debt ${d.id} fixed minimum`);
     else {
-      assertBps(r.pctBps, `debt ${d.id} minimum %`);
+      assertNonNegativeBps(r.pctBps, `debt ${d.id} minimum %`);
       assertNonNegativeCents(r.floorCents, `debt ${d.id} minimum floor`);
     }
     validatePromo(d);
