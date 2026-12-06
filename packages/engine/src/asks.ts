@@ -11,11 +11,10 @@
  *   `debt:<id>:promo.transferFeeBps`, `debt:<id>:promo.shadowAccruedBefore`,
  *   `input:monthlyExpenses`, `input:savingsStart`, `input:savingsApy`,
  *   `plan:monthlyBudget`, `plan:efFloor`).
- * - Ledger level: walk the math trees (math.inputs) of the plan's own run
- *   (planPayoff's result, i.e. runStrategy) and leastInterest's run for assumed
- *   values with a range. A node that IS an input value (same object) maps to its
- *   input path. A past-cycle balance basis (interest.ts BASIS_LABEL, the
- *   constant-balance guess for an observed cycle without dated txns) maps to
+ * - Ledger level: walk the math trees (math.inputs) of leastInterest's run for
+ *   assumed values with a range. A node that IS an input value (same object)
+ *   maps to its input path. A past-cycle balance basis (interest.ts BASIS_LABEL,
+ *   the constant-balance guess for an observed cycle without dated txns) maps to
  *   `basis:<debtId>:<month>:<interest|shadow>`. Any other assumed-with-range
  *   node cannot be varied from here and is skipped.
  *
@@ -30,9 +29,8 @@
  *   interest on later balances is ignored (it is Δ × later monthly rates,
  *   cents on a $25 threshold). The strategy and payoff month are taken as
  *   unchanged. A deferred promo's shadow cycle counts only when that debt's
- *   back interest actually posted in the run. When a basis appears in both
- *   runs, the larger |Δ| is kept. The ledger's value is the hi end, so
- *   atHi = baseline and atLo = baseline − Δ.
+ *   back interest actually posted in the run. The ledger's value is the hi end,
+ *   so atHi = baseline and atLo = baseline − Δ.
  *
  * Emit an Ask only if, at lo or at hi: the recommended strategy changes, OR the
  * payoff month moves by more than `payoffMonthTolerance` months (paid off vs
@@ -41,11 +39,11 @@
  *
  * Rank: impactCents (max |Δ total interest| over lo/hi) desc, ties → id asc.
  *
- * Cost: one runStrategy (plan's own run) + one leastInterest (baseline), then
- * 2 leastInterest per input-level assumption and O(1) per balance basis. One
- * leastInterest = 3 runStrategy, and one runStrategy = 1 + D simulate (D
- * deferred promos). Total ≈ (1 + 3(1 + 2A))(1 + D) simulate calls for A
- * input-level assumptions, plus a linear walk over the two runs' math trees.
+ * Cost: one leastInterest (baseline), then 2 leastInterest per input-level
+ * assumption and O(1) per balance basis. One leastInterest = 3 runStrategy,
+ * and one runStrategy = 1 + D simulate (D deferred promos). Total ≈
+ * 3(1 + 2A)(1 + D) simulate calls for A input-level assumptions, plus a linear
+ * walk over the baseline run's math tree.
  *
  * Show-the-math in an Ask is deliberately shallow: the re-run totals are
  * derived values whose formula names the re-run, with the varied end of the
@@ -57,7 +55,7 @@ import { leastInterest } from "./goals.js";
 import { BASIS_LABEL, constBalanceInterest } from "./interest.js";
 import { assertNonNegativeCents, type Bps, type Cents } from "./money.js";
 import { assumed, derived, type AssumedResolved, type DerivedResolved, type Resolved } from "./resolved.js";
-import { runStrategy, type PlanRun } from "./strategies/promoGuard.js";
+import type { PlanRun } from "./strategies/promoGuard.js";
 import type { Debt, Plan, Promo, SimInput, StrategyName } from "./types.js";
 
 export const DEFAULT_ASK_INTEREST_THRESHOLD_CENTS: Cents = 2500;
@@ -392,7 +390,6 @@ export function findAsks(input: SimInput, plan: Plan, opts: FindAsksOptions = {}
   if (!Number.isSafeInteger(tol) || tol < 0) throw new RangeError(`payoffMonthTolerance must be an integer >= 0 (got ${tol})`);
 
   const li = leastInterest(input, plan);
-  const planRun = runStrategy(input, plan);
   const base: Outcome = {
     strategy: li.strategy.value,
     payoffMonth: li.result.payoffMonth,
@@ -412,13 +409,12 @@ export function findAsks(input: SimInput, plan: Plan, opts: FindAsksOptions = {}
     capped: base.capped,
   };
 
-  // Discover: input sites, plus whatever the two runs' math trees hold.
+  // Discover: input sites, plus whatever the baseline run's math tree holds.
   const sites = inputSites(input, plan);
   const byNode = new Map<object, InputSite>(sites.map((s) => [s.value, s]));
   const cycles = new Map<object, CycleRef>();
-  cycleIndex(planRun, cycles);
   cycleIndex(li.result, cycles);
-  const found = [...collectAssumptions(planRun), ...collectAssumptions(li.result)];
+  const found = collectAssumptions(li.result);
 
   const asks: Ask[] = [];
 
@@ -464,7 +460,7 @@ export function findAsks(input: SimInput, plan: Plan, opts: FindAsksOptions = {}
     });
   }
 
-  // Balance basis: closed form, de-duplicated by (debt, month, kind); keep the larger |Δ|.
+  // Balance basis: closed form from leastInterest's baseline run, de-duplicated by (debt, month, kind).
   const basis = new Map<string, { ref: CycleRef; node: Resolved<number> & { range: { lo: number; hi: number } }; parent: DerivedResolved<unknown>; delta: Cents; hiI: Cents; loI: Cents }>();
   for (const f of found) {
     if (byNode.has(f.node)) continue; // an input value: handled above
@@ -481,8 +477,7 @@ export function findAsks(input: SimInput, plan: Plan, opts: FindAsksOptions = {}
       if (back <= 0) delta = 0; // shadow interest never posted: no effect on what is paid
     }
     const id = `basis:${ref.debtId}:${ref.month}:${ref.kind}`;
-    const prev = basis.get(id);
-    if (prev === undefined || Math.abs(delta) > Math.abs(prev.delta)) basis.set(id, { ref, node, parent: f.parent, delta, hiI, loI });
+    if (!basis.has(id)) basis.set(id, { ref, node, parent: f.parent, delta, hiI, loI });
   }
   for (const [id, b] of [...basis.entries()].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
     const loEnd: Outcome = { ...base, interest: base.interest - b.delta };
@@ -493,8 +488,7 @@ export function findAsks(input: SimInput, plan: Plan, opts: FindAsksOptions = {}
     const impactCents = derived(
       Math.abs(b.delta),
       `closed form, only ${b.ref.month}'s ${what} depends on it: |${what} at high − at low| = ` +
-        `|${b.hiI}¢ − ${b.loI}¢| (balance ${b.node.range.hi}¢ vs ${b.node.range.lo}¢ × APR ÷ 365 × days, each rounded half-even)` +
-        (b.ref.kind === "shadow" && b.delta === 0 ? "; back interest never posted, so 0" : ""),
+        `|${b.hiI}¢ − ${b.loI}¢| (balance ${b.node.range.hi}¢ vs ${b.node.range.lo}¢ × APR ÷ 365 × days, each rounded half-even)`,
       b.parent.math.inputs,
       { label: `Interest at stake: ${debt.name} balance during ${b.ref.month}` },
     );

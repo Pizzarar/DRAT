@@ -71,6 +71,8 @@ CLI flags:
 - `--math`: print the depth-limited Show-the-math provenance tree for total interest.
 - `--math-depth <n>`: set maximum expansion depth when `--math` is passed (default `4`).
 
+Relative `<fixture.json>` paths resolve against `process.cwd()` first and fall back to `INIT_CWD`, so paths relative to the caller's shell work even when invoked via `pnpm --filter` or `npm --prefix`.
+
 ## Demo Fixture Format
 
 Fixtures are plain JSON files matching `DemoFixture` (`demo/report.ts`):
@@ -130,5 +132,5 @@ Fixtures are plain JSON files matching `DemoFixture` (`demo/report.ts`):
 
 Bundled fixtures in `packages/engine/fixtures/`:
 - `plain-cards.json`: 3 debts with no promos where `avalanche` saves `$422.62` over `snowball` across 29 months (demonstrates 24-row truncation and zero asks).
-- `promo-cliff.json`: a deferred-interest store promo whose `2027-06` cliff unguarded `avalanche` would miss, paired with an `$800.00` unfunded emergency-fund floor and an assumed `monthlyExpenses` range that triggers a ranked ask.
+- `promo-cliff.json`: a deferred-interest store promo whose `2027-06` cliff unguarded `avalanche` would miss ($547.77 guarded vs $912.84 unguarded), paired with an `$800.00` unfunded emergency-fund floor and an assumed `monthlyExpenses` range that triggers a ranked ask.
 - `missing-apr.json`: `unknownApr()` on both an `$8,000.00` Visa and a `$150.00` store card — ranks the Visa APR ask first (`$1,614.76` impact) and stays silent on the tiny card.

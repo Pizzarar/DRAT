@@ -33,6 +33,17 @@ const allDerivedHaveMath = (x: unknown) => {
     expect(Array.isArray(d.math?.inputs)).toBe(true);
   }
 };
+const assertAskInvariants = (input: SimInput, plan: Plan, asks: readonly Ask[]) => {
+  const baseline = leastInterest(input, plan).interest.value;
+  for (const a of asks) {
+    expect(a.atLo.totalInterest.value).toBeGreaterThanOrEqual(0);
+    expect(a.atHi.totalInterest.value).toBeGreaterThanOrEqual(0);
+    if (a.kind === "balanceBasis") {
+      expect(a.atLo.totalInterest.value).toBeLessThanOrEqual(baseline);
+      expect(baseline).toBeLessThanOrEqual(a.atHi.totalInterest.value);
+    }
+  }
+};
 
 describe("unknownApr", () => {
   it("assumed 24.00%, range 10.00%–36.00%, labelled", () => {
@@ -64,6 +75,7 @@ describe("findAsks: the plan's required tests", () => {
     expect(a.impactCents.value).toBe(161476);
     expect(a.impactCents.source).toBe("derived");
     expect(a.impactCents.math!.inputs[0]).toBe(a.assumption);
+    assertAskInvariants(cards(), P(60000), asks);
   });
 
   it("below the threshold stays silent; the tiny card is still discovered at a lower threshold", () => {
@@ -74,6 +86,7 @@ describe("findAsks: the plan's required tests", () => {
     const low = findAsks(input, P(60000), { interestThresholdCents: 1 });
     expect(low.map((a) => [a.id, a.impactCents.value, a.reasons])).toEqual([["debt:store:apr", 946, ["interest"]]]);
     expect(low[0]!.impactCents.value).toBeLessThan(2500);
+    assertAskInvariants(input, P(60000), low);
   });
 
   it("a strategy flip alone triggers an ask (interest < $25, payoff month unchanged)", () => {
@@ -102,6 +115,7 @@ describe("findAsks: the plan's required tests", () => {
     expect(a.impactCents.value).toBe(540);
     expect(a.impactCents.value).toBeLessThan(2500);
     expect(a.question).toBe("What's the APR on Car? We assumed 5.71% (could be 5.13%–6.29%)");
+    assertAskInvariants(input, P(23510), asks);
   });
 
   it("a past-cycle balance basis gets its closed-form impact (no re-run)", () => {
@@ -128,6 +142,7 @@ describe("findAsks: the plan's required tests", () => {
     const base = leastInterest(input, P(300000)).interest.value;
     expect(a.atHi.totalInterest.value).toBe(base);
     expect(a.atLo.totalInterest.value).toBe(base - 6115);
+    assertAskInvariants(input, P(300000), asks);
     expect(a.question).toBe(
       "Did Visa's balance change during 2027-01? We assumed it stayed at $8,000.00 all cycle (could be as low as $5,000.00); adding that month's transactions settles its interest.",
     );
@@ -147,6 +162,7 @@ describe("findAsks: the plan's required tests", () => {
     expect(asks[0]!.target).toEqual({ field: "plan.monthlyBudget" });
     expect(asks[0]!.question).toBe("How much can you put toward debts each month? We assumed $600.00 (could be $590.00–$610.00)");
     expect(asks[0]!.reasons).toContain("interest");
+    assertAskInvariants(input, plan, asks);
     // Huge thresholds → silent.
     expect(findAsks(input, plan, { interestThresholdCents: 1e9, payoffMonthTolerance: 600 })).toEqual([]);
   });
@@ -176,6 +192,7 @@ describe("findAsks: ranking, determinism, JSON, math", () => {
       ["basis:mc:2027-01:interest", 112],
     ]);
     expect(new Set(asks.map((a) => a.id)).size).toBe(asks.length); // de-duplicated by path
+    assertAskInvariants(multi(), P(60000), asks);
   });
   it("deterministic and JSON-round-trips", () => {
     const input = multi(); // card() mints fresh source ids per call, so build once
@@ -201,6 +218,84 @@ describe("findAsks: ranking, determinism, JSON, math", () => {
     expect(() => findAsks(cards(), P(60000), { payoffMonthTolerance: 1.5 })).toThrow(RangeError);
   });
 });
+
+describe("findAsks: balance-basis baseline consistency & interest invariants (E6 review)", () => {
+  it("repro: snowball plan does not leak post-payoff balance-basis deltas into leastInterest's avalanche baseline", () => {
+    const input: SimInput = {
+      startMonth: "2027-02",
+      actualsThroughMonth: "2027-03",
+      debts: [
+        named("debtA", "Debt A", 1000000, 2400, { kind: "fixed", amountCents: 10000 }),
+        named("debtB", "Debt B", 999900, 0, { kind: "fixed", amountCents: 10000 }),
+      ],
+    };
+    const plan = P(1030000, { strategy: "snowball" });
+    const base = leastInterest(input, plan);
+    expect(base.strategy.value).toBe("avalanche");
+    expect(base.interest.value).toBe(18411);
+
+    const asks = findAsks(input, plan);
+    // Debt A is paid off in 2027-02 under avalanche, so 2027-03 has no basis ask (was −1734¢ before fix).
+    expect(asks.map((a) => a.id)).toEqual(["basis:debtA:2027-02:interest"]);
+    expect(asks[0]!.impactCents.value).toBe(18411);
+    expect(asks[0]!.atLo.totalInterest.value).toBe(0);
+    expect(asks[0]!.atHi.totalInterest.value).toBe(18411);
+    assertAskInvariants(input, plan, asks);
+  });
+
+  it("holds 0 <= atLo/atHi.totalInterest for every ask and atLo <= baseline <= atHi for balance-basis asks across scenarios", () => {
+    const snowballPartial: SimInput = {
+      startMonth: "2027-02",
+      actualsThroughMonth: "2027-03",
+      debts: [
+        named("debtA", "Debt A", 1000000, 2400, { kind: "fixed", amountCents: 10000 }),
+        named("debtB", "Debt B", 999900, 0, { kind: "fixed", amountCents: 10000 }),
+      ],
+    };
+    const deferredBackPosted: SimInput = {
+      startMonth: "2027-01",
+      actualsThroughMonth: "2027-01",
+      debts: [
+        named("promo", "Store Promo", 500000, 2400, { kind: "fixed", amountCents: 10000 }, { kind: "deferred", startMonth: "2027-01", endMonth: "2027-02" }),
+      ],
+    };
+    const deferredPaidBeforeCliff: SimInput = {
+      startMonth: "2027-01",
+      actualsThroughMonth: "2027-01",
+      debts: [
+        named("promo", "Store Promo", 500000, 2400, { kind: "fixed", amountCents: 10000 }, { kind: "deferred", startMonth: "2027-01", endMonth: "2027-03" }),
+      ],
+    };
+
+    const cases: Array<{ input: SimInput; plan: Plan }> = [
+      { input: cards(), plan: P(60000) },
+      { input: multiWithExpenses(), plan: P(65000, { strategy: "snowball" }) },
+      { input: snowballPartial, plan: P(1010000, { strategy: "snowball" }) },
+      { input: deferredBackPosted, plan: P(150000) },
+      { input: deferredPaidBeforeCliff, plan: P(250000) },
+    ];
+
+    for (const { input, plan } of cases) {
+      const asks = findAsks(input, plan, { interestThresholdCents: 1, payoffMonthTolerance: 0 });
+      assertAskInvariants(input, plan, asks);
+      if (asks.length > 0) allDerivedHaveMath(asks);
+    }
+
+    // Verify deferred shadow basis formula has no dead suffix when emitted and stays silent when paid off before cliff.
+    const shadowAsks = findAsks(deferredBackPosted, P(150000), { interestThresholdCents: 1 });
+    expect(shadowAsks.map((a) => a.id)).toEqual(["basis:promo:2027-01:shadow"]);
+    expect(shadowAsks[0]!.impactCents.math!.formula).not.toContain("back interest never posted");
+    expect(findAsks(deferredPaidBeforeCliff, P(250000), { interestThresholdCents: 1 })).toEqual([]);
+  });
+});
+
+function multiWithExpenses(): SimInput {
+  const input = cards();
+  input.actualsThroughMonth = "2027-02";
+  input.monthlyExpenses = assumed(150000, { label: "Monthly expenses", range: { lo: 100000, hi: 250000 } });
+  input.savingsStart = assumed(20000, { label: "Savings start", range: { lo: 0, hi: 80000 } });
+  return input;
+}
 
 describe("collectAssumptions", () => {
   it("finds an observed cycle's balance basis with its interest as parent, and input values by identity", () => {
