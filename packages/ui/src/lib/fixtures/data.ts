@@ -1,6 +1,6 @@
 // Synthetic, deterministic fixture data. Nothing here is real.
 import type { Account, Card, Loan, SavingsGoal, Transaction } from '../rpc/types';
-import { r } from '../rpc/resolved';
+import type { LeafFn } from '../rpc/resolved';
 
 export const TODAY = '2026-12-06';
 /** Last full month; the Spending tab's "this month". */
@@ -20,12 +20,12 @@ export const CATEGORY_LABELS: Record<string, string> = {
   income: 'Income',
 };
 
-export const accounts = (): Account[] => [
+export const accounts = (r: LeafFn): Account[] => [
   { id: 'chk', name: 'Everyday Checking', kind: 'checking', balance: r(412_350, 'statement', 'Checking balance', { ref: { kind: 'balance', id: 'chk' } }) },
   { id: 'sav', name: 'Rainy-Day Savings', kind: 'savings', balance: r(1_860_000, 'statement', 'Savings balance', { ref: { kind: 'balance', id: 'sav' } }) },
 ];
 
-export const cards = (): Card[] => [
+export const cards = (r: LeafFn): Card[] => [
   {
     id: 'summit',
     name: 'Summit Rewards Visa',
@@ -77,7 +77,7 @@ export const cards = (): Card[] => [
   },
 ];
 
-export const loan = (): Loan => ({
+export const loan = (r: LeafFn): Loan => ({
   id: 'car',
   name: 'Harbor Auto Loan',
   balance: r(1_450_000, 'statement', 'Car loan balance'),
@@ -86,14 +86,14 @@ export const loan = (): Loan => ({
   remainingMonths: r(38, 'statement', 'Car loan months left'),
 });
 
-export const goals = (): GoalSeed[] => [
-  goalSeed('emergency', 'Emergency fund (3 months)', 1_200_000, 840_000, '2027-09-01', 60_000),
-  goalSeed('trip', 'Coastline trip', 250_000, 95_000, '2027-06-01', 20_000),
+export const goals = (r: LeafFn): GoalSeed[] => [
+  goalSeed(r, 'emergency', 'Emergency fund (3 months)', 1_200_000, 840_000, '2027-09-01', 60_000),
+  goalSeed(r, 'trip', 'Coastline trip', 250_000, 95_000, '2027-06-01', 20_000),
 ];
 
 type GoalSeed = Omit<SavingsGoal, 'monthlyNeeded' | 'projectedDate'>;
 
-function goalSeed(id: string, name: string, target: number, saved: number, date: string, monthly: number): GoalSeed {
+function goalSeed(r: LeafFn, id: string, name: string, target: number, saved: number, date: string, monthly: number): GoalSeed {
   // Computed fields are filled in by the mock (see mock.ts).
   return {
     id,

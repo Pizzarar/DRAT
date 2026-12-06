@@ -1,48 +1,67 @@
-import type { IsoDate, Resolved, Source, SourceRef } from './types';
+import {
+  assumed,
+  derived as contractDerived,
+  stated,
+  userSet,
+  type Resolved,
+  type ResolvedOptions,
+  type ResolvedRange,
+  type ResolvedSource,
+  type SourceRef,
+} from '@clearpath/contract';
+import type { IsoDate } from './types';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** Mock-side registry backing sources.describe for statement/fact/override refs. One per mock instance. */
 export type RefRegistry = Map<string, string>;
-let activeRegistry: RefRegistry = new Map();
-/** The mock activates its own registry around every call, so instances never share state. */
-export function setActiveRegistry(reg: RefRegistry): void {
-  activeRegistry = reg;
-}
 export const refKey = (ref: SourceRef) => `${ref.kind}:${ref.id}`;
 
-const DESCRIBE_PREFIX: Record<string, string> = {
+const DESCRIBE_PREFIX: Partial<Record<SourceRef['kind'], string>> = {
   statement: 'Synthetic statement, Nov 2026: ',
   fact: 'You entered: ',
   override: 'You changed this on 2026-12-06: ',
 };
 
-export function makeRef(kind: SourceRef['kind'], label: string, id = slug(label)): SourceRef {
-  const ref: SourceRef = { kind, id };
-  const prefix = DESCRIBE_PREFIX[kind];
-  if (prefix) activeRegistry.set(refKey(ref), prefix + label);
-  return ref;
-}
-
 interface Opts<T> {
   ref?: SourceRef;
-  range?: { lo: T; hi: T };
+  range?: ResolvedRange<T>;
 }
 
-/** Leaf value. 'statement' -> statement ref, 'user' -> 'fact' ref unless opts.ref says otherwise. */
-export function r<T>(value: T, source: Source, label?: string, opts: Opts<T> = {}): Resolved<T> {
-  const out: Resolved<T> = { value, source };
-  if (label) out.label = label;
-  if (opts.range) out.range = opts.range;
-  if (source === 'statement' || source === 'user') {
-    out.from = [opts.ref ?? makeRef(source === 'statement' ? 'statement' : 'fact', label ?? 'value')];
+export type LeafSource = Exclude<ResolvedSource, 'derived'>;
+export type LeafFn = <T>(value: T, source: LeafSource, label?: string, opts?: Opts<T>) => Resolved<T>;
+
+export interface Leaves {
+  makeRef(kind: SourceRef['kind'], label: string, id?: string): SourceRef;
+  /** Leaf value. 'statement' -> statement ref, 'user' -> 'fact' ref unless opts.ref says otherwise. */
+  r: LeafFn;
+  /** A user edit that replaces a derived/imported value. */
+  override<T>(value: T, label: string, id?: string): Resolved<T>;
+}
+
+/** Leaf builders bound to one registry (closed over, no module state): each mock instance owns its own. */
+export function createLeaves(registry: RefRegistry): Leaves {
+  function makeRef(kind: SourceRef['kind'], label: string, id = slug(label)): SourceRef {
+    const ref: SourceRef = { kind, id };
+    const prefix = DESCRIBE_PREFIX[kind];
+    if (prefix) registry.set(refKey(ref), prefix + label);
+    return ref;
   }
-  return out;
-}
 
-/** A user edit that replaces a derived/imported value. */
-export function override<T>(value: T, label: string, id?: string): Resolved<T> {
-  return { value, source: 'user', label, from: [makeRef('override', label, id)] };
+  const r: LeafFn = (value, source, label, opts = {}) => {
+    const o: ResolvedOptions<typeof value> = {};
+    if (label) o.label = label;
+    if (opts.range) o.range = opts.range;
+    if (source === 'assumed') return assumed(value, o);
+    o.from = [opts.ref ?? makeRef(source === 'statement' ? 'statement' : 'fact', label ?? 'value')];
+    return source === 'statement' ? stated(value, o) : userSet(value, o);
+  };
+
+  function override<T>(value: T, label: string, id?: string): Resolved<T> {
+    return userSet(value, { label, from: [makeRef('override', label, id)] });
+  }
+
+  return { makeRef, r, override };
 }
 
 /**
@@ -61,10 +80,11 @@ export function derived<T>(
   label: string,
   formula: string,
   inputs: Resolved<unknown>[],
-  opts: { range?: { lo: T; hi: T }; check?: Check } = {},
+  opts: { range?: ResolvedRange<T>; check?: Check } = {},
 ): Resolved<T> {
-  const out: Resolved<T> = { value, source: 'derived', label, math: { formula, inputs } };
-  if (opts.range) out.range = opts.range;
+  const o: ResolvedOptions<T> = { label };
+  if (opts.range) o.range = opts.range;
+  const out = contractDerived(value, formula, inputs, o);
   if (opts.check) checks.set(out, opts.check);
   return out;
 }
