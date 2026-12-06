@@ -8,3 +8,4 @@ export * from "./simulate.js";
 export * from "./strategies/index.js";
 export * from "./waterfall.js";
 export * from "./goals.js";
+export * from "./asks.js";

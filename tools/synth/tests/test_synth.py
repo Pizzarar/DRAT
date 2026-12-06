@@ -8,6 +8,13 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SYNTH = os.path.dirname(HERE)
+sys.path.insert(0, SYNTH)
+import generate  # noqa: E402
+
+
+def read(path, mode="r"):
+    with open(path, mode) as f:
+        return f.read()
 
 
 def run(out, seed=1):
@@ -16,7 +23,7 @@ def run(out, seed=1):
 
 
 def digests(d):
-    return {n: hashlib.sha256(open(os.path.join(d, n), "rb").read()).hexdigest()
+    return {n: hashlib.sha256(read(os.path.join(d, n), "rb")).hexdigest()
             for n in sorted(os.listdir(d))}
 
 
@@ -28,7 +35,7 @@ class SynthTests(unittest.TestCase):
         cls.b = os.path.join(cls.tmp.name, "b")
         run(cls.a)
         run(cls.b)
-        cls.truth = json.load(open(os.path.join(cls.a, "truth.json")))
+        cls.truth = json.loads(read(os.path.join(cls.a, "truth.json")))
 
     @classmethod
     def tearDownClass(cls):
@@ -46,7 +53,7 @@ class SynthTests(unittest.TestCase):
 
     def test_no_crlf_or_non_ascii(self):
         for n in os.listdir(self.a):
-            data = open(os.path.join(self.a, n), "rb").read()
+            data = read(os.path.join(self.a, n), "rb")
             self.assertNotIn(b"\r", data, n)
             data.decode("ascii")
 
@@ -141,12 +148,55 @@ class SynthTests(unittest.TestCase):
     def test_formats_present(self):
         fm = {s["format"] for s in self.truth["statements"]}
         self.assertEqual(fm, {"ofx-sgml", "ofx-xml", "qfx", "csv-dialect1", "csv-dialect2", "csv-dialect3"})
-        sgml = open(os.path.join(self.a, "chk_2025-11.ofx")).read()
+        sgml = read(os.path.join(self.a, "chk_2025-11.ofx"))
         self.assertIn("<TRNTYPE>", sgml)
         self.assertNotIn("</TRNAMT>", sgml)
-        self.assertIn("[-5:EST]", "".join(open(os.path.join(self.a, n)).read() for n in os.listdir(self.a) if n.endswith(".ofx")))
-        self.assertIn("<INTU.BID>", open(os.path.join(self.a, "sav_2025-11.qfx")).read())
-        self.assertIn('"ONLINE PAYMENT, THANK YOU"', open(os.path.join(self.a, "ccb_2026-02.csv")).read())
+        self.assertIn("[-5:EST]", "".join(read(os.path.join(self.a, n)) for n in os.listdir(self.a) if n.endswith(".ofx")))
+        self.assertIn("<INTU.BID>", read(os.path.join(self.a, "sav_2025-11.qfx")))
+        self.assertIn('"ONLINE PAYMENT, THANK YOU"', read(os.path.join(self.a, "ccb_2026-02.csv")))
+
+    def test_merchant_key_rule(self):
+        mk = generate.merchant_key
+        self.assertEqual(mk("POS DEBIT 1234 SAFEWAY #1234 SEATTLE WA"), "safeway")
+        self.assertEqual(mk("SQ *BLUE FERN CAFE 0042 PORTLAND OR"), "blue fern cafe")
+        self.assertEqual(mk("AMZN Mktp US*2K3L41"), "amzn mktp us")
+        self.assertEqual(mk("UBER *TRIP"), "uber")
+        self.assertEqual(mk("NETFLIX.COM"), "netflix")
+        self.assertEqual(mk("TRADER JOE'S #552 TACOMA"), "trader joes")
+        self.assertEqual(mk("RIVERSIDE DENTAL GROUP"), "riverside dental group")
+        for x in self.truth["txns"]:
+            self.assertEqual(x["merchantKey"], mk(x["rawPayee"]), x["rawPayee"])
+
+    def test_default_category(self):
+        t = self.truth
+        unknown = [x for x in t["txns"] if x["defaultCategoryId"] is None]
+        self.assertTrue(unknown)
+        self.assertLessEqual(len(unknown), 0.05 * len(t["txns"]))
+        self.assertIn("the gilded fork", {x["merchantKey"] for x in unknown})
+        for x in t["txns"]:
+            self.assertIn("defaultCategoryId", x)
+            if x["defaultCategoryId"] is not None:
+                self.assertIn(x["defaultCategoryId"], t["categories"])
+        # one merchantKey never mixes known and unknown defaults
+        seen = {}
+        for x in t["txns"]:
+            seen.setdefault(x["merchantKey"], set()).add(x["defaultCategoryId"])
+        self.assertTrue(all(len(v) == 1 for v in seen.values()))
+
+    def test_payees_are_realistic(self):
+        ofx_names = [x["rawPayee"] for x in self.truth["txns"] if x["fitid"]]
+        self.assertTrue(all(len(n) <= 32 for n in ofx_names))
+        raw = " ".join(x["rawPayee"] for x in self.truth["txns"])
+        for needle in ("SAFEWAY #", "SHELL OIL", "NETFLIX.COM", "AMZN Mktp US*", "CVS/PHARMACY #", "POS DEBIT",
+                       "SQ *", "UBER *TRIP"):
+            self.assertIn(needle, raw)
+        for gone in ("ORCHARD", "STREAMFLIX", "GAMEVAULT", "PINECREST", "GREENLEAF", "NORTHWIND"):
+            self.assertNotIn(gone, raw)
+
+    def test_promo_semantics(self):
+        p = self.truth["promos"][0]
+        self.assertLess(p["minMonthlyPaymentCents"], p["payoffMonthlyCents"])
+        self.assertEqual(p["payoffMonthlyCents"] * p["termMonths"], p["principalCents"])
 
 
 if __name__ == "__main__":

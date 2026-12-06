@@ -31,4 +31,4 @@
 - Correction "always" rule (lean: prompt, pre-ticked) relayed to @import/@ux.
 
 ## In flight
-- SI-ADAPT-1 3e0e9d8 PASS (Gemini 0/0/0, verdict 0); awaiting Overlord merge. SI-ADAPT-2 waits on @import types.
+- Idle. SI-ADAPT-1 merged main ff9aaa1 (insights 44/44, pnpm -r typecheck clean). SI-ADAPT-2 waits on @import packages/importer/src/types.ts; then ping lead rn-25b5bd8cd30e.
