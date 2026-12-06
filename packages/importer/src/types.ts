@@ -30,6 +30,8 @@ export type AccountType =
   | 'other';
 
 export interface RawTxn {
+  /** Optional UUIDv7 assigned by LedgerStore on persist; parsers stay deterministic and omit it */
+  id?: string;
   accountId: string;
   /** ISO date YYYY-MM-DD */
   date: string;

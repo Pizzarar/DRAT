@@ -21,6 +21,32 @@ export type {
 } from './types.js';
 
 export {
+  SOURCE_REF_KINDS,
+  assumed,
+  derived,
+  isDerived,
+  stated,
+  userSet,
+  type AssumedResolved,
+  type DerivedResolved,
+  type Resolved,
+  type ResolvedMath,
+  type ResolvedOptions,
+  type ResolvedRange,
+  type ResolvedSource,
+  type SourceRef,
+  type SourceRefKind,
+  type StatedResolved,
+  type UserResolved,
+} from './contract-local.js';
+
+export {
+  createUuidV7Generator,
+  uuidv7,
+  type UuidV7Options,
+} from './id.js';
+
+export {
   BUILTIN_CSV_PROFILES,
   buildMappingProposal,
   computeCanonicalBuiltinSignature,
