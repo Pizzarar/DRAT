@@ -2,15 +2,6 @@ interface ImportMeta {
   readonly url: string;
 }
 
-declare class TextEncoder {
-  encode(input?: string): Uint8Array;
-}
-
-declare class TextDecoder {
-  constructor(label?: string);
-  decode(input?: Uint8Array): string;
-}
-
 declare module 'node:fs' {
   export function existsSync(path: string): boolean;
   export function readdirSync(path: string): string[];

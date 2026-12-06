@@ -84,13 +84,61 @@ export interface SimInput {
   actualsThroughMonth?: Month;
   /** Safety cap on simulated months. Default 600. */
   maxMonths?: number;
+  /**
+   * Simulate at least through this month, even after every debt is paid
+   * (savings keep accruing). Absent → stop once debts and dated txns are done.
+   */
+  throughMonth?: Month;
+  /** Monthly living expenses; the default emergency-fund floor is 1 × this. */
+  monthlyExpenses?: Resolved<Cents>;
+  /** Savings balance at the start of input.startMonth. Absent → assumed $0. */
+  savingsStart?: Resolved<Cents>;
+  /**
+   * Flat savings rate in bps, credited monthly on the opening savings balance as
+   * balance × rate ÷ 12, half-even (monthly compounding). Absent → assumed 0.
+   */
+  savingsApy?: Resolved<Bps>;
 }
+
+/**
+ * Which open debt gets extra money first. Re-evaluated every month.
+ * - avalanche: highest APR in effect this month first (a debt in a 0% /
+ *   reduced / deferred promo ranks by the rate actually charged); ties →
+ *   smaller balance, then id.
+ * - snowball: smallest balance first; ties → higher APR in effect, then id.
+ * - cashflow: lowest balance ÷ minimum payment first (frees a minimum soonest
+ *   per dollar); ties → id. A $0 minimum ranks last.
+ * - custom: the listed ids first, then unlisted open debts in avalanche order.
+ */
+export type StrategyName = "avalanche" | "snowball" | "cashflow";
+export type Strategy = StrategyName | { custom: string[] };
 
 export interface Plan {
   /** Total paid toward debts each month (minimums + extra). */
   monthlyBudget: Resolved<Cents>;
-  /** Debt ids in the order extra money is applied. Debts not listed follow in input order. */
-  order: string[];
+  /** Extra-payment strategy. Default: `{custom: order}` when `order` is given, else avalanche. */
+  strategy?: Strategy;
+  /**
+   * Legacy (E3) form of `strategy: {custom: order}`. Ignored when `strategy` is set.
+   * Unlisted debts follow in avalanche order.
+   */
+  order?: string[];
+  /**
+   * Emergency-fund floor: after minimums, budget goes to savings until the
+   * savings balance reaches this, and only then to extra debt payments.
+   * Absent → 1 × input.monthlyExpenses (source assumed), or $0 (assumed) when
+   * monthlyExpenses is not given.
+   */
+  efFloor?: Resolved<Cents>;
+}
+
+/**
+ * A debt that gets the extra payment ahead of the strategy order through
+ * `untilMonth` (inclusive) while it owes anything (E4 promo-cliff guard).
+ */
+export interface PriorityTarget {
+  debtId: string;
+  untilMonth: Month;
 }
 
 export interface DebtMonth {
@@ -121,8 +169,14 @@ export interface MonthRow {
   budgetCents: Cents;
   minimumsCents: Cents;
   paymentsCents: Cents;
-  /** Budget left after every debt is paid off this month. */
+  /** Deposit toward the emergency-fund floor (after minimums, before extra to debt). */
+  efDepositCents: Cents;
+  /** Budget left after every debt is paid off this month (deposited to savings). */
   savingsDepositCents: Cents;
+  /** Interest credited on the opening savings balance this month. */
+  savingsInterestCents: Cents;
+  /** Savings at the end of the month: previous + interest + EF deposit + savings deposit. */
+  savingsBalanceCents: Cents;
   /** Σ minimums − budget when the budget cannot cover the minimums (minimums are paid anyway), else 0. */
   budgetShortfallCents: Cents;
 }
@@ -146,11 +200,25 @@ export interface SimTotals {
   totalFees: Resolved<Cents>;
   totalCharges: Resolved<Cents>;
   totalPaid: Resolved<Cents>;
+  /** Σ savingsDepositCents (leftover after all debts are paid). */
   totalSavingsDeposits: Resolved<Cents>;
+  /** Σ efDepositCents. */
+  totalEfDeposits: Resolved<Cents>;
+  totalSavingsInterest: Resolved<Cents>;
+  /** Savings start + EF deposits + savings deposits + savings interest. */
+  endingSavings: Resolved<Cents>;
 }
 
 export interface SimResult {
   startMonth: Month;
+  /** The strategy that ordered extra payments (plan.strategy, or the default). */
+  strategy: Strategy;
+  /** Priority targets that ran ahead of the strategy (promo-cliff guard), in order. */
+  priority: PriorityTarget[];
+  /** The emergency-fund floor used (plan.efFloor or the default). */
+  efFloor: Resolved<Cents>;
+  /** The savings starting balance used (input.savingsStart or assumed $0). */
+  savingsStart: Resolved<Cents>;
   months: MonthRow[];
   totals: SimTotals;
   perDebt: DebtTotals[];

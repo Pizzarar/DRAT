@@ -158,5 +158,9 @@ export interface ParseStatementOptions {
 }
 
 export type ParseStatementResult =
-  | { kind: 'parsed'; statement: ParsedStatement }
+  /**
+   * One ParsedStatement per account statement in the file: OFX/QFX yields one per
+   * STMTRS/CCSTMTRS (so >1 for multi-account files, never merged); CSV always yields exactly one.
+   */
+  | { kind: 'parsed'; statements: ParsedStatement[] }
   | { kind: 'needs-mapping'; proposal: MappingProposal };

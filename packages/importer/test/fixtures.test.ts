@@ -114,7 +114,8 @@ describe('Shared statement fixtures (../../fixtures/statements/*)', () => {
       expect(res.kind, meta.file).toBe('parsed');
       if (res.kind !== 'parsed') continue;
 
-      const { statement } = res;
+      expect(res.statements).toHaveLength(1);
+      const statement = res.statements[0]!;
       const acct = accountsById.get(meta.accountId)!;
       expect(statement.format, meta.file).toBe(
         meta.format === 'qfx' ? 'qfx' : 'ofx'
@@ -176,7 +177,8 @@ describe('Shared statement fixtures (../../fixtures/statements/*)', () => {
       expect(res.kind, meta.file).toBe('parsed');
       if (res.kind !== 'parsed') continue;
 
-      const { statement } = res;
+      expect(res.statements).toHaveLength(1);
+      const statement = res.statements[0]!;
       expect(statement.format, meta.file).toBe('csv');
       expect(statement.accountId, meta.file).toBe(meta.accountId);
 
@@ -262,7 +264,8 @@ describe('Shared statement fixtures (../../fixtures/statements/*)', () => {
       expect(res.kind, meta.file).toBe('parsed');
       if (res.kind !== 'parsed') continue;
 
-      const { statement } = res;
+      expect(res.statements).toHaveLength(1);
+      const statement = res.statements[0]!;
       expect(statement.format, meta.file).toBe('csv');
       expect(statement.closingBalance, meta.file).toBeUndefined();
 

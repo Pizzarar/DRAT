@@ -38,6 +38,18 @@ export function assertBps(n: number, what = "rate"): Bps {
   return n;
 }
 
+/** Throws a RangeError unless `n` is a non-negative safe integer basis-point value. */
+export function assertNonNegativeBps(n: number, what = "rate"): Bps {
+  assertBps(n, what);
+  if (n < 0) throw new RangeError(`${what} must be >= 0 bps (got ${n})`);
+  return n;
+}
+
+/** `a + b`, throwing a RangeError if the result leaves the safe integer range. */
+export function addCents(a: Cents, b: Cents, what = "sum"): Cents {
+  return assertCents(assertCents(a, what) + assertCents(b, what), what);
+}
+
 /** Throws unless `n` is a non-negative safe integer. */
 export function assertNonNegativeCents(n: number, what = "amount"): Cents {
   assertCents(n, what);
@@ -93,11 +105,11 @@ export function applyBps(cents: Cents, bps: Bps): Cents {
   return divHalfEven(BigInt(cents) * BigInt(bps), BigInt(BPS_PER_UNIT));
 }
 
-/** Sum of integer cents, asserting each term and the result are safe integers. */
+/** Sum of integer cents, asserting each term and every partial sum are safe integers. */
 export function sumCents(values: readonly Cents[]): Cents {
   let s = 0;
-  for (const v of values) s += assertCents(v);
-  return assertCents(s, "sum");
+  for (const v of values) s = assertCents(s + assertCents(v), "sum");
+  return s;
 }
 
 function toBig(n: number, what: string): bigint {

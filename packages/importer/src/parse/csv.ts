@@ -143,7 +143,7 @@ export function parseCsv(
     let amountCents: number;
     if (profile.columns.amount !== undefined) {
       const amtRaw = r[profile.columns.amount] ?? '';
-      amountCents = parseAmountToCents(amtRaw, 'csv');
+      amountCents = parseAmountToCents(amtRaw, `row ${idx + 1}`);
     } else {
       const debitRaw = (r[profile.columns.debit] ?? '').trim();
       const creditRaw = (r[profile.columns.credit] ?? '').trim();
@@ -153,9 +153,9 @@ export function parseCsv(
         );
       }
       const debitMag =
-        debitRaw !== '' ? Math.abs(parseAmountToCents(debitRaw, 'csv')) : 0;
+        debitRaw !== '' ? Math.abs(parseAmountToCents(debitRaw, `row ${idx + 1}`)) : 0;
       const creditMag =
-        creditRaw !== '' ? Math.abs(parseAmountToCents(creditRaw, 'csv')) : 0;
+        creditRaw !== '' ? Math.abs(parseAmountToCents(creditRaw, `row ${idx + 1}`)) : 0;
       amountCents = creditMag - debitMag;
     }
 
@@ -177,7 +177,7 @@ export function parseCsv(
     if (profile.columns.balance !== undefined) {
       const balRaw = (r[profile.columns.balance] ?? '').trim();
       if (balRaw !== '') {
-        let balCents = parseAmountToCents(balRaw, 'csv');
+        let balCents = parseAmountToCents(balRaw, `row ${idx + 1}`);
         if (profile.invert) {
           balCents = -balCents;
         }
@@ -237,6 +237,6 @@ export function parseCsv(
 
   return {
     kind: 'parsed',
-    statement,
+    statements: [statement],
   };
 }

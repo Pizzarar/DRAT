@@ -5,12 +5,14 @@ import type {
   RawTxn,
 } from '../types.js';
 import { decodeInput } from './decode.js';
-import { formatValidIsoDate, parseAmountToCents } from './money.js';
+import { ParseError, formatValidIsoDate, parseAmountToCents } from './money.js';
 
 interface OfxToken {
   type: 'open' | 'close' | 'self';
   tag: string;
   text: string;
+  /** Offset of the tag's '<' within the tokenized body */
+  offset: number;
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -110,7 +112,7 @@ function tokenizeOfxBody(body: string): OfxToken[] {
 
     if (rawTagContent.startsWith('/')) {
       const tagName = rawTagContent.slice(1).trim().toUpperCase();
-      tokens.push({ type: 'close', tag: tagName, text: '' });
+      tokens.push({ type: 'close', tag: tagName, text: '', offset: lt });
       continue;
     }
 
@@ -124,7 +126,7 @@ function tokenizeOfxBody(body: string): OfxToken[] {
     ).toUpperCase();
 
     if (selfClosing) {
-      tokens.push({ type: 'self', tag: tagName, text: '' });
+      tokens.push({ type: 'self', tag: tagName, text: '', offset: lt });
       continue;
     }
 
@@ -160,7 +162,7 @@ function tokenizeOfxBody(body: string): OfxToken[] {
       break;
     }
 
-    tokens.push({ type: 'open', tag: tagName, text: textBuf });
+    tokens.push({ type: 'open', tag: tagName, text: textBuf, offset: lt });
   }
 
   return tokens;
@@ -185,9 +187,21 @@ interface PendingTrn {
   dtPosted?: string;
   dtUser?: string;
   trnAmt?: string;
+  trnAmtLine?: number;
   fitId?: string;
   name?: string;
   memo?: string;
+}
+
+interface StmtCtx {
+  acctId: string;
+  accountType?: AccountType;
+  periodStart?: string;
+  periodEnd?: string;
+  ledgerBalAmt?: string;
+  ledgerBalLine?: number;
+  ledgerBalDate?: string;
+  trns: PendingTrn[];
 }
 
 export interface ParseOfxOptions {
@@ -196,27 +210,35 @@ export interface ParseOfxOptions {
 }
 
 /**
- * Parses an OFX 1.x (SGML) or OFX 2.x (XML) or QFX statement into a ParsedStatement.
+ * Parses an OFX 1.x (SGML) or OFX 2.x (XML) or QFX file into one ParsedStatement per
+ * STMTRS / CCSTMTRS response. Every txn carries the account id of its own statement.
+ * Always returns at least one statement (empty if the file holds no statement responses).
  */
 export function parseOfx(
   input: string | Uint8Array,
   options: ParseOfxOptions = {}
-): ParsedStatement {
+): ParsedStatement[] {
   const fullText = decodeInput(input);
   const ofxMatch = /<OFX(?:\s|>)/i.exec(fullText);
   if (!ofxMatch) {
-    throw new Error('Invalid OFX/QFX input: missing <OFX> root element');
+    throw new ParseError('Invalid OFX/QFX input: missing <OFX> root element');
   }
 
   const body = fullText.slice(ofxMatch.index);
   const tokens = tokenizeOfxBody(body);
 
-  let parsedAcctId = '';
-  let accountType: AccountType | undefined;
-  let periodStart: string | undefined;
-  let periodEnd: string | undefined;
-  let ledgerBalAmt: string | undefined;
-  let ledgerBalDate: string | undefined;
+  // 1-based line numbers within the original file, computed lazily on error paths.
+  const lineAt = (offset: number): number => {
+    let line = 1;
+    const end = ofxMatch.index + offset;
+    for (let k = fullText.indexOf('\n'); k !== -1 && k < end; k = fullText.indexOf('\n', k + 1)) {
+      line++;
+    }
+    return line;
+  };
+
+  const ctxs: StmtCtx[] = [];
+  let ctx: StmtCtx | null = null;
 
   let inBankAcctFrom = false;
   let inCcAcctFrom = false;
@@ -225,45 +247,66 @@ export function parseOfx(
   let inLedgerBal = false;
 
   let currentTrn: PendingTrn | null = null;
-  const rawTrns: PendingTrn[] = [];
 
   const flushTrn = (): void => {
-    if (currentTrn !== null) {
-      rawTrns.push(currentTrn);
-      currentTrn = null;
+    if (currentTrn !== null && ctx !== null) {
+      ctx.trns.push(currentTrn);
     }
+    currentTrn = null;
   };
+
+  const startCtx = (accountType?: AccountType): StmtCtx => {
+    flushTrn();
+    const c: StmtCtx = { acctId: '', trns: [] };
+    if (accountType !== undefined) c.accountType = accountType;
+    ctxs.push(c);
+    ctx = c;
+    inBankAcctFrom = false;
+    inCcAcctFrom = false;
+    inAcctTo = false;
+    inBankTranList = false;
+    inLedgerBal = false;
+    return c;
+  };
+
+  const needCtx = (): StmtCtx => ctx ?? startCtx();
 
   for (const tok of tokens) {
     const { type, tag } = tok;
     const val = tok.text.trim();
 
     if (type === 'open') {
-      if (tag === 'CCSTMTRS') {
-        accountType = 'credit_card';
+      if (tag === 'STMTRS') {
+        startCtx();
+      } else if (tag === 'CCSTMTRS') {
+        startCtx('credit_card');
       } else if (tag === 'BANKACCTFROM') {
+        needCtx();
         inBankAcctFrom = true;
         inCcAcctFrom = false;
         inBankTranList = false;
         inLedgerBal = false;
       } else if (tag === 'CCACCTFROM') {
+        needCtx().accountType = 'credit_card';
         inCcAcctFrom = true;
         inBankAcctFrom = false;
         inBankTranList = false;
         inLedgerBal = false;
-        accountType = 'credit_card';
       } else if (tag === 'BANKACCTTO' || tag === 'CCACCTTO') {
         inAcctTo = true;
       } else if (tag === 'BANKTRANLIST') {
+        needCtx();
         inBankAcctFrom = false;
         inCcAcctFrom = false;
         inLedgerBal = false;
         inBankTranList = true;
       } else if (tag === 'STMTTRN') {
+        needCtx();
         flushTrn();
         inAcctTo = false;
         currentTrn = {};
       } else if (tag === 'LEDGERBAL') {
+        needCtx();
         flushTrn();
         inBankAcctFrom = false;
         inCcAcctFrom = false;
@@ -276,47 +319,60 @@ export function parseOfx(
         inBankTranList = false;
         inLedgerBal = false;
       } else if (currentTrn !== null) {
+        const t: PendingTrn = currentTrn;
         if (!inAcctTo) {
           if (tag === 'DTPOSTED' && val !== '') {
-            currentTrn.dtPosted = val;
+            t.dtPosted = val;
           } else if (tag === 'DTUSER' && val !== '') {
-            currentTrn.dtUser = val;
+            t.dtUser = val;
           } else if (tag === 'TRNAMT' && val !== '') {
-            currentTrn.trnAmt = val;
+            t.trnAmt = val;
+            t.trnAmtLine = lineAt(tok.offset);
           } else if (tag === 'FITID' && val !== '') {
-            currentTrn.fitId = val;
-          } else if (tag === 'NAME' && val !== '' && currentTrn.name === undefined) {
-            currentTrn.name = val;
+            t.fitId = val;
+          } else if (tag === 'NAME' && val !== '' && t.name === undefined) {
+            t.name = val;
           } else if (tag === 'MEMO' && val !== '') {
-            currentTrn.memo =
-              currentTrn.memo !== undefined ? `${currentTrn.memo} ${val}` : val;
+            t.memo = t.memo !== undefined ? `${t.memo} ${val}` : val;
           }
         }
-      } else if (inBankAcctFrom && !inAcctTo) {
-        if (tag === 'ACCTID' && val !== '') {
-          parsedAcctId = val;
-        } else if (tag === 'ACCTTYPE' && val !== '') {
-          accountType = mapOfxAccountType(val);
-        }
-      } else if (inCcAcctFrom && !inAcctTo) {
-        if (tag === 'ACCTID' && val !== '') {
-          parsedAcctId = val;
-        }
-      } else if (inBankTranList) {
-        if (tag === 'DTSTART' && val !== '') {
-          periodStart = parseOfxDate(val);
-        } else if (tag === 'DTEND' && val !== '') {
-          periodEnd = parseOfxDate(val);
-        }
-      } else if (inLedgerBal) {
-        if (tag === 'BALAMT' && val !== '') {
-          ledgerBalAmt = val;
-        } else if (tag === 'DTASOF' && val !== '') {
-          ledgerBalDate = val;
+      } else if (ctx !== null) {
+        const c: StmtCtx = ctx;
+        if (inBankAcctFrom && !inAcctTo) {
+          if (tag === 'ACCTID' && val !== '') {
+            c.acctId = val;
+          } else if (tag === 'ACCTTYPE' && val !== '') {
+            c.accountType = mapOfxAccountType(val);
+          }
+        } else if (inCcAcctFrom && !inAcctTo) {
+          if (tag === 'ACCTID' && val !== '') {
+            c.acctId = val;
+          }
+        } else if (inBankTranList) {
+          if (tag === 'DTSTART' && val !== '') {
+            c.periodStart = parseOfxDate(val);
+          } else if (tag === 'DTEND' && val !== '') {
+            c.periodEnd = parseOfxDate(val);
+          }
+        } else if (inLedgerBal) {
+          if (tag === 'BALAMT' && val !== '') {
+            c.ledgerBalAmt = val;
+            c.ledgerBalLine = lineAt(tok.offset);
+          } else if (tag === 'DTASOF' && val !== '') {
+            c.ledgerBalDate = val;
+          }
         }
       }
     } else if (type === 'close') {
-      if (tag === 'BANKACCTFROM') {
+      if (tag === 'STMTRS' || tag === 'CCSTMTRS') {
+        flushTrn();
+        ctx = null;
+        inBankAcctFrom = false;
+        inCcAcctFrom = false;
+        inAcctTo = false;
+        inBankTranList = false;
+        inLedgerBal = false;
+      } else if (tag === 'BANKACCTFROM') {
         inBankAcctFrom = false;
       } else if (tag === 'CCACCTFROM') {
         inCcAcctFrom = false;
@@ -336,60 +392,60 @@ export function parseOfx(
 
   flushTrn();
 
-  const accountId = parsedAcctId || options.accountId || '';
+  if (ctxs.length === 0) {
+    ctxs.push({ acctId: '', trns: [] });
+  }
 
-  const txns: RawTxn[] = rawTrns.map((raw, idx) => {
-    const rawDate = raw.dtPosted ?? raw.dtUser;
-    if (!rawDate) {
-      throw new Error(`OFX STMTTRN #${idx + 1} is missing DTPOSTED`);
-    }
-    if (raw.trnAmt === undefined) {
-      throw new Error(`OFX STMTTRN #${idx + 1} is missing TRNAMT`);
-    }
-    const txn: RawTxn = {
-      accountId,
-      date: parseOfxDate(rawDate),
-      amountCents: parseAmountToCents(raw.trnAmt, 'ofx'),
-      payee: raw.name ?? '',
-      memo: raw.memo ?? '',
-    };
-    if (raw.fitId !== undefined && raw.fitId !== '') {
-      txn.fitid = raw.fitId;
-    }
-    return txn;
-  });
+  return ctxs.map((c, stmtIdx) => {
+    const accountId = c.acctId || options.accountId || '';
+    const where = ctxs.length > 1 ? `statement #${stmtIdx + 1}, ` : '';
 
-  let closingBalance: BalanceSnapshot | undefined;
-  if (ledgerBalAmt !== undefined) {
-    const balDate =
-      ledgerBalDate !== undefined ? parseOfxDate(ledgerBalDate) : periodEnd;
-    if (balDate !== undefined) {
-      closingBalance = {
-        amountCents: parseAmountToCents(ledgerBalAmt, 'ofx'),
-        date: balDate,
+    const txns: RawTxn[] = c.trns.map((raw, idx) => {
+      const rawDate = raw.dtPosted ?? raw.dtUser;
+      if (!rawDate) {
+        throw new ParseError(`OFX ${where}STMTTRN #${idx + 1} is missing DTPOSTED`);
+      }
+      if (raw.trnAmt === undefined) {
+        throw new ParseError(`OFX ${where}STMTTRN #${idx + 1} is missing TRNAMT`);
+      }
+      const txn: RawTxn = {
+        accountId,
+        date: parseOfxDate(rawDate),
+        amountCents: parseAmountToCents(raw.trnAmt, `line ${raw.trnAmtLine ?? '?'}`),
+        payee: raw.name ?? '',
+        memo: raw.memo ?? '',
       };
+      if (raw.fitId !== undefined && raw.fitId !== '') {
+        txn.fitid = raw.fitId;
+      }
+      return txn;
+    });
+
+    let closingBalance: BalanceSnapshot | undefined;
+    if (c.ledgerBalAmt !== undefined) {
+      const balDate =
+        c.ledgerBalDate !== undefined ? parseOfxDate(c.ledgerBalDate) : c.periodEnd;
+      if (balDate !== undefined) {
+        closingBalance = {
+          amountCents: parseAmountToCents(
+            c.ledgerBalAmt,
+            `line ${c.ledgerBalLine ?? '?'}`
+          ),
+          date: balDate,
+        };
+      }
     }
-  }
 
-  const statement: ParsedStatement = {
-    format: options.format ?? 'ofx',
-    accountId,
-    txns,
-    rowsSeen: rawTrns.length,
-  };
-
-  if (accountType !== undefined) {
-    statement.accountType = accountType;
-  }
-  if (periodStart !== undefined) {
-    statement.periodStart = periodStart;
-  }
-  if (periodEnd !== undefined) {
-    statement.periodEnd = periodEnd;
-  }
-  if (closingBalance !== undefined) {
-    statement.closingBalance = closingBalance;
-  }
-
-  return statement;
+    const statement: ParsedStatement = {
+      format: options.format ?? 'ofx',
+      accountId,
+      txns,
+      rowsSeen: c.trns.length,
+    };
+    if (c.accountType !== undefined) statement.accountType = c.accountType;
+    if (c.periodStart !== undefined) statement.periodStart = c.periodStart;
+    if (c.periodEnd !== undefined) statement.periodEnd = c.periodEnd;
+    if (closingBalance !== undefined) statement.closingBalance = closingBalance;
+    return statement;
+  });
 }
