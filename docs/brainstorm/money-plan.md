@@ -15,7 +15,7 @@
 - Ideas sent to Engine Buddy: minimums first, then ~1-month emergency floor before extra to debt; avalanche default + snowball toggle, show the interest gap in $; v1 takes a typed monthly amount, later derived from the ledger (source=derived vs entered).
 
 ## Open
-- (none: waiting on Overlord `vs pin merge money-plan engine`)
+- (none)
 
 ## In flight
-- Merge request sent to Overlord rn-9078677c0b2c.
+- Done: Overlord merged money-plan -> engine (log 03:45:07Z). All 3 carry-overs are in docs/PLAN_ENGINE_M3.md lines 21-23 and block E5. Nothing left here.

@@ -1,0 +1,56 @@
+{
+  "laneId": "import",
+  "updatedAt": "2026-12-06T03:48:34.701Z",
+  "units": [
+    {
+      "id": "IMPORT-STORE-SWAP",
+      "goal": "Swap importer LedgerStore (plain node:sqlite workaround from block C) to @core-2 storage API + schema once Core M0 ships",
+      "files": [
+        "packages/importer/src/ledger.ts"
+      ],
+      "doneCheck": "",
+      "status": "blocked"
+    },
+    {
+      "id": "IMPORT-SCHEMA-ADAPT",
+      "goal": "Adapt packages/importer/src/types.ts local types to @core-2 published facts schema (UUIDs, append-only) once Core publishes",
+      "files": [
+        "packages/importer/src/types.ts"
+      ],
+      "doneCheck": "",
+      "status": "blocked"
+    },
+    {
+      "id": "IMPORT-A",
+      "goal": "Python synth generator + fixtures",
+      "files": [
+        "tools/synth",
+        "fixtures/statements",
+        ".gitignore"
+      ],
+      "doneCheck": "python -I tools/synth --seed 1 --out <tmp> twice byte-identical; pytest tools/synth",
+      "status": "running",
+      "branch": "import-a-synth"
+    },
+    {
+      "id": "IMPORT-B",
+      "goal": "TS OFX/QFX + CSV profile parsers, types.ts contract",
+      "files": [
+        "packages/importer"
+      ],
+      "doneCheck": "cd packages/importer && npx tsc --noEmit && npx vitest run",
+      "status": "running",
+      "branch": "import-b-parse"
+    },
+    {
+      "id": "IMPORT-CONTRACT-SWAP",
+      "goal": "Replace packages/importer/src/contract-local.ts with imports from @clearpath/contract, delete the file, join pnpm workspace",
+      "files": [
+        "packages/importer/src/contract-local.ts",
+        "packages/importer/package.json"
+      ],
+      "doneCheck": "",
+      "status": "blocked"
+    }
+  ]
+}

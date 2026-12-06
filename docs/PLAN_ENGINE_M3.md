@@ -15,7 +15,11 @@ Clearpath's math core: a pure, deterministic TypeScript package that takes debts
 - **Money = integer cents** (`number`, safe up to 9e15). Rates are stored as APR in basis points (integer). Rounding is half-even, applied once per posting.
 - **Interest (auto, my lean):** average daily balance (ADB) when dated transactions exist. Otherwise fall back to the starting balance × APR/365 × days in the cycle, tagged `source: "assumed"` so the ask-ranking can surface it.
 - **Deferred-interest promos are first-class:** promo end date, accrued shadow interest, back-interest posted at the cliff if the balance is still > 0. Also handles 0% true-promos (no back interest) and balance-transfer fees.
-- **`Resolved<T>`** = `{ value, source: "user"|"statement"|"derived"|"assumed", range?: [lo, hi], from: SourceRef[] }`. Derived outputs carry the union of their input refs, which is what "Show the math" displays.
+- **`Resolved<T>` (Overlord RULING 2026-12-06, supersedes the earlier shape):** `{ value: T, source: 'statement'|'user'|'derived'|'assumed', range?: {lo: T, hi: T}, from?: SourceRef[], math?: {formula: string, inputs: Resolved<unknown>[]}, label?: string }`. `label` names the quantity for Show-the-math. SourceRef kinds = `statement|txn|balance|account|override|fact` (Core addition, 2026-12-06). Rules:
+  - Every `derived` value MUST carry `math`, so Show-the-math works for every number.
+  - `statement` and `user` values SHOULD carry `from[]`.
+  - `range` appears only when the value is uncertain.
+  - The type is owned by `@core-2`'s contract file. Until Core publishes it, define it locally in `resolved.ts` with exactly this shape, as a discriminated union so a `derived` value without `math` is a compile error (matching Core's). Core ships it as `packages/contract` (`@clearpath/contract`) and will ping with the commit hash. Then switch to that import and delete the local copy (follow-up tracked in Open).
 - **Goals** (per hub ruling): least interest, free up monthly cash soonest, pay off by a date (required monthly amount), save X by a date. "Debt-free fastest" is dropped.
 - **`@money-plan` folded into `@engine`** (Money Plan Buddy, 2026-12-06): that lane is not building in parallel. Its three carry-overs are taken:
   1. Waterfall order: minimums always first, then an emergency-fund floor (default 1 month of expenses, `source: "assumed"`, user-editable), then any extra to debt.
@@ -27,7 +31,7 @@ Clearpath's math core: a pure, deterministic TypeScript package that takes debts
 ## Plan (order · done-check)
 | Block | Touches | Clashes with | Kind |
 |---|---|---|---|
-| E1 Scaffold + types: `packages/engine` (package.json, tsconfig strict, vitest), `money.ts` (cents, bps, half-even), `resolved.ts` (Resolved<T>, combine/propagate), `types.ts` (Debt, Promo, Income, Plan, MonthRow) | packages/engine/** , root package.json (workspaces) | `@core-2` scaffold of root package.json/workspaces: Engine only adds `packages/engine` to workspaces; if root doesn't exist yet, create a minimal one | Root cause |
+| E1 Scaffold + types: `packages/engine` (package.json, tsconfig strict, vitest), `money.ts` (cents, bps, half-even), `resolved.ts` (local Resolved<T> per ruling + `derive(formula, inputs, fn)` helper that always attaches math; test: every derived output in a simulate() result has math), `types.ts` (Debt, Promo, Income, Plan, MonthRow) | packages/engine/** only | `@core-2` owns the pnpm-workspaces root (PLAN_CORE_M0_SPIKE.md B0). E1 must NOT create or edit root package.json / pnpm-workspace.yaml; packages/engine is a self-contained package (`@clearpath/engine`, pnpm) that runs from its own dir and is picked up by Core's root later | Root cause |
 | E2 Interest + promos: `interest.ts` (ADB + fallback with assumed tag), `promo.ts` (deferred shadow accrual, cliff, 0% true promo, BT fee) | packages/engine/src | none | Root cause |
 | E3 Monthly simulator: `simulate(input, plan) -> { months: MonthRow[], totals }`, minimum-payment rules (fixed, % + interest, floor), payoff detection, 600-month cap, negative amortization flag | packages/engine/src | none | Root cause |
 | E4 Strategies: avalanche, snowball, cash-flow (lowest balance/min-payment ratio first), custom order; promo-aware override (target a deferred promo before its cliff when the cliff interest > the avalanche gain) | packages/engine/src/strategies | none | Root cause |
@@ -48,6 +52,7 @@ Clearpath's math core: a pure, deterministic TypeScript package that takes debts
 
 ## Open
 - None blocking. The RPC wrapping shape belongs to `@core-2` (they wrap Engine's pure functions).
+- Workaround follow-up: once Core publishes the contract file, replace the local `Resolved<T>` with an import of Core's (a one-line swap; the shape is identical by ruling).
 
 ## Out of scope
 - UI, storage, import/parsing, categorization, the RPC server, and plan copy/text (that's `@money-plan`).
