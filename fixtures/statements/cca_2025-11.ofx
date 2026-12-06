@@ -31,7 +31,7 @@
             <DTPOSTED>20251101120000</DTPOSTED>
             <TRNAMT>-31.15</TRNAMT>
             <FITID>CCA202511010001</FITID>
-            <NAME>PINECREST CSA BOX #0077</NAME>
+            <NAME>WHOLE FOODS MKT #10234</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -39,7 +39,7 @@
             <DTPOSTED>20251103120000.000</DTPOSTED>
             <TRNAMT>-2.99</TRNAMT>
             <FITID>CCA202511030002</FITID>
-            <NAME>CLOUDNEST STORAGE</NAME>
+            <NAME>GOOGLE *GOOGLE ONE</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -47,7 +47,7 @@
             <DTPOSTED>20251106120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-23.76</TRNAMT>
             <FITID>CCA202511060003</FITID>
-            <NAME>TST* HARBOR TACO 1187</NAME>
+            <NAME>CHIPOTLE 1187</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -55,7 +55,7 @@
             <DTPOSTED>20251106</DTPOSTED>
             <TRNAMT>-17.82</TRNAMT>
             <FITID>CCA202511060004</FITID>
-            <NAME>SUNDIAL PIZZA #0220 TACOMA WA</NAME>
+            <NAME>MAIN ST PIZZA #0220 TACOMA WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -71,7 +71,7 @@
             <DTPOSTED>20251107120000.000</DTPOSTED>
             <TRNAMT>-142.00</TRNAMT>
             <FITID>CCA202511070006</FITID>
-            <NAME>GREENLEAF MARKET #4472 SEATTLE WA</NAME>
+            <NAME>SAFEWAY #1236 SEATTLE WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -79,7 +79,7 @@
             <DTPOSTED>20251107120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-101.77</TRNAMT>
             <FITID>CCA202511070007</FITID>
-            <NAME>GREENLEAF MARKET #4471 SEATTLE WA</NAME>
+            <NAME>SAFEWAY #1234 SEATTLE WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -87,7 +87,7 @@
             <DTPOSTED>20251107</DTPOSTED>
             <TRNAMT>-41.11</TRNAMT>
             <FITID>CCA202511070008</FITID>
-            <NAME>TRAILHEAD FUEL #2214 TACOMA WA</NAME>
+            <NAME>SHELL OIL 57446 TACOMA WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -95,7 +95,7 @@
             <DTPOSTED>20251108120000</DTPOSTED>
             <TRNAMT>-31.14</TRNAMT>
             <FITID>CCA202511080009</FITID>
-            <NAME>PINECREST CSA BOX #0077</NAME>
+            <NAME>WHOLE FOODS MKT #10234</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -103,7 +103,7 @@
             <DTPOSTED>20251108120000.000</DTPOSTED>
             <TRNAMT>-36.47</TRNAMT>
             <FITID>CCA202511080010</FITID>
-            <NAME>WELLSPRING PHARMACY #0312 SEATTLE WA</NAME>
+            <NAME>CVS/PHARMACY #08812 SEATTLE WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -111,7 +111,7 @@
             <DTPOSTED>20251109120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-15.99</TRNAMT>
             <FITID>CCA202511090011</FITID>
-            <NAME>PAYPAL *STREAMFLIX</NAME>
+            <NAME>NETFLIX.COM</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -119,7 +119,7 @@
             <DTPOSTED>20251109</DTPOSTED>
             <TRNAMT>-158.13</TRNAMT>
             <FITID>CCA202511090012</FITID>
-            <NAME>ORCHARDMART #1190 SEATTLE WA</NAME>
+            <NAME>TARGET 00027394 SEATTLE WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -127,7 +127,7 @@
             <DTPOSTED>20251110120000</DTPOSTED>
             <TRNAMT>-99.61</TRNAMT>
             <FITID>CCA202511100013</FITID>
-            <NAME>GREENLEAF MARKET #4471 SEATTLE WA</NAME>
+            <NAME>SAFEWAY #1234 SEATTLE WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -135,7 +135,7 @@
             <DTPOSTED>20251110120000.000</DTPOSTED>
             <TRNAMT>-62.87</TRNAMT>
             <FITID>CCA202511100014</FITID>
-            <NAME>TRAILHEAD FUEL #2214 TACOMA WA</NAME>
+            <NAME>SHELL OIL 57446 TACOMA WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -143,7 +143,7 @@
             <DTPOSTED>20251111120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-36.52</TRNAMT>
             <FITID>CCA202511110015</FITID>
-            <NAME>TRAILHEAD FUEL #2214 TACOMA WA</NAME>
+            <NAME>SHELL OIL 57446 TACOMA WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -151,7 +151,7 @@
             <DTPOSTED>20251111</DTPOSTED>
             <TRNAMT>-26.80</TRNAMT>
             <FITID>CCA202511110016</FITID>
-            <NAME>CITYLINK TRANSIT 0044</NAME>
+            <NAME>UBER *TRIP</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -159,7 +159,7 @@
             <DTPOSTED>20251112120000</DTPOSTED>
             <TRNAMT>-57.77</TRNAMT>
             <FITID>CCA202511120017</FITID>
-            <NAME>THE "GILDED" FORK 0098 PORTLAND OR</NAME>
+            <NAME>THE "GILDED" FORK 0098 PORTLAND</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -167,7 +167,7 @@
             <DTPOSTED>20251115120000.000</DTPOSTED>
             <TRNAMT>-31.10</TRNAMT>
             <FITID>CCA202511150018</FITID>
-            <NAME>PINECREST CSA BOX #0077</NAME>
+            <NAME>WHOLE FOODS MKT #10234</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -175,7 +175,7 @@
             <DTPOSTED>20251117120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-16.55</TRNAMT>
             <FITID>CCA202511170019</FITID>
-            <NAME>HOMESTEAD HARDWARE #0631 TACOMA WA</NAME>
+            <NAME>THE HOME DEPOT #0631 TACOMA WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -183,7 +183,7 @@
             <DTPOSTED>20251121</DTPOSTED>
             <TRNAMT>-45.00</TRNAMT>
             <FITID>CCA202511210020</FITID>
-            <NAME>TELLOWAVE WIRELESS</NAME>
+            <NAME>VERIZON WRLS</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -191,7 +191,7 @@
             <DTPOSTED>20251122120000</DTPOSTED>
             <TRNAMT>-10.00</TRNAMT>
             <FITID>CCA202511220021</FITID>
-            <NAME>SQ *DAILYLEDGER NEWS</NAME>
+            <NAME>NYTIMES*DIGITAL</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -199,7 +199,7 @@
             <DTPOSTED>20251122120000.000</DTPOSTED>
             <TRNAMT>-31.87</TRNAMT>
             <FITID>CCA202511220022</FITID>
-            <NAME>PINECREST CSA BOX #0077</NAME>
+            <NAME>WHOLE FOODS MKT #10234</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -207,7 +207,7 @@
             <DTPOSTED>20251123120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-11.37</TRNAMT>
             <FITID>CCA202511230023</FITID>
-            <NAME>SQ *BLUE FERN CAFE 0042 PORTLAND OR</NAME>
+            <NAME>SQ *BLUE FERN CAFE PORTLAND OR</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -215,7 +215,7 @@
             <DTPOSTED>20251123</DTPOSTED>
             <TRNAMT>-38.00</TRNAMT>
             <FITID>CCA202511230024</FITID>
-            <NAME>PAYPAL *GAMEVAULT</NAME>
+            <NAME>PAYPAL *RAVENWOOD LLC</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -223,7 +223,7 @@
             <DTPOSTED>20251127120000</DTPOSTED>
             <TRNAMT>-42.51</TRNAMT>
             <FITID>CCA202511270025</FITID>
-            <NAME>HARVEST HALL FOODS #0310 TACOMA WA</NAME>
+            <NAME>TRADER JOE'S #0552 TACOMA WA</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -231,7 +231,7 @@
             <DTPOSTED>20251127120000.000</DTPOSTED>
             <TRNAMT>-5.12</TRNAMT>
             <FITID>CCA202511270026</FITID>
-            <NAME>SQ *BLUE FERN CAFE 0042 PORTLAND OR</NAME>
+            <NAME>SQ *BLUE FERN CAFE PORTLAND OR</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
           <STMTTRN>
@@ -239,7 +239,7 @@
             <DTPOSTED>20251129120000.000[-5:EST]</DTPOSTED>
             <TRNAMT>-31.33</TRNAMT>
             <FITID>CCA202511290027</FITID>
-            <NAME>PINECREST CSA BOX #0077</NAME>
+            <NAME>WHOLE FOODS MKT #10234</NAME>
             <MEMO>Card purchase</MEMO>
           </STMTTRN>
         </BANKTRANLIST>

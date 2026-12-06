@@ -1,10 +1,12 @@
 """Ledger + truth generation. Pure, seeded, stdlib only. Never reads the clock."""
 import calendar
+import re
 import datetime as dt
 import statistics
 import zlib
 
 D = dt.date
+OFX_NAME_MAX = 32               # OFX <NAME> is 32 chars; real banks truncate
 ANCHOR = D(2026, 12, 1)          # fixed "today" for all generated data
 N_MONTHS = 13                    # Nov 2025 .. Nov 2026 (13 so a yearly bill hits twice)
 DATA_END = D(2026, 11, 30)
@@ -28,7 +30,6 @@ ACCOUNTS = [
 
 # (format, extension) per account / month index
 OVERLAP = dict(account="chk", start=D(2026, 2, 15), end=D(2026, 3, 15))
-BAD = dict(account="chk", month=5)           # Apr 2026; one unreported $15.00 fee
 HIDDEN_FEE = dict(date=D(2026, 4, 9), amount=-1500, payee="WIRE FEE")
 
 
@@ -77,108 +78,144 @@ def add_months(d, n):
 
 
 # --------------------------------------------------------------------------
-# Discretionary merchants: key = display.lower()
-# forms: 'chk' (bank-account style) / 'cc' (card style); {s}=store number, {pin}=4 digits
+# merchantKey: generic normalization of the payee string AS WRITTEN in the statement file.
 # --------------------------------------------------------------------------
-def M(display, cat, accts, forms, stores, lo, hi, rate):
-    return dict(display=display, key=display.lower(), cat=cat, accts=accts, forms=forms,
-                stores=stores, lo=lo, hi=hi, rate=rate)
+CITIES = "seattle|tacoma|portland|boise"
+_PREFIX = re.compile(r"^(?:pos debit \d{4}\s+|(?:sq|tst|paypal)\s*\*\s*)")
+
+
+def merchant_key(raw):
+    s = raw.lower()
+    s = _PREFIX.sub("", s)                          # POS DEBIT <pin>, SQ *, TST*, PAYPAL *
+    s = re.sub(r"\s*\*\S*", "", s)                  # remaining *ref tails (AMZN Mktp US*2K3L41, UBER *TRIP)
+    s = re.sub(r"#\d+", " ", s)                     # store numbers
+    s = re.sub(r"\b\d{3,}\b", " ", s)               # long digit runs (store ids, ticket numbers, last-4)
+    s = s.replace("'", "")
+    s = re.sub(r"\.(?:com|net|org)\b", " ", s)      # domain suffix
+    s = re.sub(r"[^a-z0-9 ]", " ", s)               # remaining punctuation
+    s = " ".join(s.split())
+    s = re.sub(r"\s(?:%s)(?:\s(?:wa|or|id))?$" % CITIES, "", s)   # trailing CITY [ST]
+    return s
+
+
+# --------------------------------------------------------------------------
+# Merchants. Payees look like real statement lines: national brands, plus local businesses whose
+# names carry the usual category signal, plus a few unknown locals with none (dcat=None).
+# forms: 'chk' (CSV-era bank-account style, POS DEBIT prefix), optional 'chko' (OFX-era checking),
+# 'cc' (card style); {s} = store/ref pick, {pin} = 4 digits.  dcat = what a reasonable GENERIC
+# rule set should return (defaults to cat; None = unknown merchant, nothing to go on).
+# The set of RNG draws per txn is unchanged from the original generator (structure is identical).
+# --------------------------------------------------------------------------
+SAME = object()
+
+
+def M(display, cat, accts, forms, stores, lo, hi, rate, dcat=SAME):
+    return dict(display=display, cat=cat, accts=accts, forms=forms, stores=stores, lo=lo, hi=hi,
+                rate=rate, dcat=cat if dcat is SAME else dcat)
 
 
 POOL = [
-    M("Greenleaf Market", "groceries", ["chk", "cca"],
-      {"chk": "POS DEBIT {pin} GREENLEAF MARKET #{s} SEATTLE WA",
-       "cc": "GREENLEAF MARKET #{s} SEATTLE WA"}, ["4471", "4472"], 2200, 14500, 3.0),
-    M("Harvest Hall Foods", "groceries", ["chk", "cca"],
-      {"chk": "POS DEBIT {pin} HARVEST HALL FOODS #{s} TACOMA WA",
-       "cc": "HARVEST HALL FOODS #{s} TACOMA WA"}, ["0310"], 1800, 9800, 1.5),
+    M("Safeway", "groceries", ["chk", "cca"],
+      {"chk": "POS DEBIT {pin} SAFEWAY #{s} SEATTLE WA", "chko": "SAFEWAY #{s} SEATTLE WA",
+       "cc": "SAFEWAY #{s} SEATTLE WA"}, ["1234", "1236"], 2200, 14500, 3.0),
+    M("Trader Joe's", "groceries", ["chk", "cca"],
+      {"chk": "POS DEBIT {pin} TRADER JOE'S #{s} TACOMA WA", "chko": "TRADER JOE'S #{s} TACOMA",
+       "cc": "TRADER JOE'S #{s} TACOMA WA"}, ["0552"], 1800, 9800, 1.5),
     M("Blue Fern Cafe", "dining", ["chk", "cca"],
-      {"chk": "SQ *BLUE FERN CAFE {s} PORTLAND OR", "cc": "SQ *BLUE FERN CAFE {s} PORTLAND OR"},
+      {"chk": "SQ *BLUE FERN CAFE PORTLAND OR", "cc": "SQ *BLUE FERN CAFE PORTLAND OR"},
       ["0042"], 450, 2100, 2.5),
-    M("Harbor Taco", "dining", ["cca"], {"cc": "TST* HARBOR TACO {s}"}, ["1187"], 900, 2600, 1.5),
+    M("Chipotle", "dining", ["cca"], {"cc": "CHIPOTLE {s}"}, ["1187"], 900, 2600, 1.5),
     M("The Gilded Fork", "dining", ["cca"],
-      {"cc": 'THE "GILDED" FORK {s} PORTLAND OR'}, ["0098"], 3800, 9500, 0.6),
-    M("Sundial Pizza", "dining", ["chk", "cca"],
-      {"chk": "POS DEBIT {pin} SUNDIAL PIZZA #{s} TACOMA WA", "cc": "SUNDIAL PIZZA #{s} TACOMA WA"},
-      ["0220"], 1500, 4200, 1.0),
-    M("Trailhead Fuel", "fuel", ["chk", "cca"],
-      {"chk": "POS DEBIT {pin} TRAILHEAD FUEL #{s} TACOMA WA", "cc": "TRAILHEAD FUEL #{s} TACOMA WA"},
-      ["2210", "2214"], 2800, 6800, 3.0),
-    M("Citylink Transit", "transport", ["chk", "cca"],
-      {"chk": "CITYLINK TRANSIT {s}", "cc": "CITYLINK TRANSIT {s}"}, ["0044"], 275, 3000, 1.2),
-    M("Wellspring Pharmacy", "health", ["chk", "cca"],
-      {"chk": "POS DEBIT {pin} WELLSPRING PHARMACY #{s} SEATTLE WA",
-       "cc": "WELLSPRING PHARMACY #{s} SEATTLE WA"}, ["0312"], 600, 4800, 1.0),
-    M("Moonlit Cinemas", "entertainment", ["cca"],
-      {"cc": "MOONLIT CINEMAS #{s} PORTLAND OR"}, ["0008"], 1200, 3600, 0.8),
-    M("Gamevault", "entertainment", ["cca"], {"cc": "PAYPAL *GAMEVAULT"}, ["0"], 499, 5999, 0.4),
-    M("Orchardmart", "shopping", ["chk", "cca"],
-      {"chk": "POS DEBIT {pin} ORCHARDMART #{s} SEATTLE WA", "cc": "ORCHARDMART #{s} SEATTLE WA"},
-      ["1190"], 1500, 18000, 1.2),
-    M("Threadbare Apparel", "shopping", ["cca", "ccb"],
-      {"cc": "THREADBARE APPAREL #{s} PORTLAND OR"}, ["0507"], 2500, 12000, 0.6),
-    M("Homestead Hardware", "shopping", ["cca", "ccb"],
-      {"cc": "HOMESTEAD HARDWARE #{s} TACOMA WA"}, ["0631"], 800, 9000, 0.7),
-    M("Pageturner Books", "shopping", ["cca"],
-      {"cc": "PAGETURNER BOOKS #{s} SEATTLE WA"}, ["0019"], 900, 4500, 0.5),
-    M("Staywell Inn", "travel", ["cca"],
-      {"cc": "STAYWELL INN #{s} BOISE ID"}, ["0884"], 11000, 24000, 0.15),
-    M("Northwind Air", "travel", ["cca"],
-      {"cc": "NORTHWIND AIR, INC 0162345678901"}, ["0"], 18000, 52000, 0.15),
-    M("Evergreen Dental", "health", ["chk"],
-      {"chk": "EVERGREEN DENTAL GROUP"}, ["0"], 4000, 25000, 0.0),   # fixed hits, see decoys
+      {"cc": 'THE "GILDED" FORK {s} PORTLAND OR'}, ["0098"], 3800, 9500, 0.6, dcat=None),
+    M("Main St Pizza", "dining", ["chk", "cca"],
+      {"chk": "POS DEBIT {pin} MAIN ST PIZZA #{s} TACOMA WA", "chko": "MAIN ST PIZZA #{s} TACOMA WA",
+       "cc": "MAIN ST PIZZA #{s} TACOMA WA"}, ["0220"], 1500, 4200, 1.0),
+    M("Shell Oil", "fuel", ["chk", "cca"],
+      {"chk": "POS DEBIT {pin} SHELL OIL {s} TACOMA WA", "chko": "SHELL OIL {s} TACOMA",
+       "cc": "SHELL OIL {s} TACOMA WA"}, ["57444", "57446"], 2800, 6800, 3.0),
+    M("Uber", "transport", ["chk", "cca"],
+      {"chk": "UBER *TRIP", "cc": "UBER *TRIP"}, ["0"], 275, 3000, 1.2),
+    M("CVS Pharmacy", "health", ["chk", "cca"],
+      {"chk": "POS DEBIT {pin} CVS/PHARMACY #{s} SEATTLE WA", "chko": "CVS/PHARMACY #{s} SEATTLE",
+       "cc": "CVS/PHARMACY #{s} SEATTLE WA"}, ["08812"], 600, 4800, 1.0),
+    M("Regal Cinemas", "entertainment", ["cca"],
+      {"cc": "REGAL CINEMAS #{s} PORTLAND"}, ["0008"], 1200, 3600, 0.8),
+    M("Ravenwood LLC", "entertainment", ["cca"], {"cc": "PAYPAL *RAVENWOOD LLC"}, ["0"], 499, 5999, 0.4,
+      dcat=None),
+    M("Target", "shopping", ["chk", "cca"],
+      {"chk": "POS DEBIT {pin} TARGET {s} SEATTLE WA", "chko": "TARGET {s} SEATTLE WA",
+       "cc": "TARGET {s} SEATTLE WA"}, ["00027394"], 1500, 18000, 1.2),
+    M("Amazon", "shopping", ["cca", "ccb"],
+      {"cc": "AMZN Mktp US*{s}"}, ["2K3L41", "7H9QZ0", "1B4X88"], 2500, 12000, 0.6),
+    M("Home Depot", "shopping", ["cca", "ccb"],
+      {"cc": "THE HOME DEPOT #{s} TACOMA WA"}, ["0631"], 800, 9000, 0.7),
+    M("Rainy Day Books", "shopping", ["cca"],
+      {"cc": "RAINY DAY BOOKS #{s} SEATTLE"}, ["0019"], 900, 4500, 0.5),
+    M("Hampton Inn", "travel", ["cca"],
+      {"cc": "HAMPTON INN {s} BOISE ID"}, ["0884"], 11000, 24000, 0.15),
+    M("Delta Air Lines", "travel", ["cca"],
+      {"cc": "DELTA AIR LINES 0062345678901"}, ["0"], 18000, 52000, 0.15),
+    M("Riverside Dental Group", "health", ["chk"],
+      {"chk": "RIVERSIDE DENTAL GROUP"}, ["0"], 4000, 25000, 0.0),   # fixed hits, see decoys
     M("Atm Fee Non-Network", "fees", ["chk"],
       {"chk": "ATM FEE NON-NETWORK"}, ["0"], 350, 350, 0.3),
 ]
-POOL_BY_KEY = {m["key"]: m for m in POOL}
+POOL_BY_NAME = {m["display"]: m for m in POOL}
 
-# Recurring series: (display, payee, memo, acct, cadence, kind, cat, base cents (positive), drift, extra)
+# Recurring series: payee is constant per series (store/ref baked in) so one merchantKey results.
 SERIES = [
     dict(display="Maplewood Properties Rent", payee="MAPLEWOOD PROPERTIES RENT", memo="ACH debit",
          acct="chk", cadence="monthly", kind="bill", cat="rent", base=145000, drift=0.0, day=1, jitter=0),
-    dict(display="Brightgrid Electric", payee="BRIGHTGRID ELECTRIC AUTOPAY", memo="ACH debit",
+    dict(display="Puget Sound Energy", payee="PUGET SOUND ENERGY AUTOPAY", memo="ACH debit",
          acct="chk", cadence="monthly", kind="bill", cat="utilities", base=9400, drift=0.08, day=12, jitter=0),
-    dict(display="Nimbusnet Internet", payee="NIMBUSNET INTERNET", memo="ACH debit",
+    dict(display="Comcast Cable", payee="COMCAST CABLE", memo="ACH debit",
          acct="chk", cadence="monthly", kind="bill", cat="phone_internet", base=6999, drift=0.0, day=18, jitter=0),
     dict(display="Halcyon Logistics Payroll", payee="HALCYON LOGISTICS PAYROLL", memo="Direct deposit",
          acct="chk", cadence="biweekly", kind="income", cat="income", base=185000, drift=0.0,
          start=D(2025, 11, 7)),
-    dict(display="Coastline Water & Sewer", payee="COASTLINE WATER & SEWER", memo="ACH debit",
+    dict(display="NW Natural Gas", payee="NW NATURAL GAS", memo="ACH debit",
          acct="chk", cadence="quarterly", kind="bill", cat="utilities", base=8800, drift=0.05, day=20,
          months=(1, 4, 7, 10)),
-    dict(display="Safeharbor Auto Insurance", payee="SAFEHARBOR AUTO INSURANCE ANNUAL", memo="ACH debit",
+    dict(display="Progressive Insurance", payee="PROGRESSIVE INSURANCE ANNUAL", memo="ACH debit",
          acct="chk", cadence="yearly", kind="bill", cat="insurance", base=58400, drift=0.0,
          dates=(D(2025, 11, 14), D(2026, 11, 14))),
-    dict(display="Streamflix", payee="PAYPAL *STREAMFLIX", memo="Card purchase",
+    dict(display="Netflix", payee="NETFLIX.COM", memo="Card purchase",
          acct="cca", cadence="monthly", kind="subscription", cat="entertainment", base=1599, drift=0.0,
          day=8, jitter=1),
-    dict(display="Tellowave Wireless", payee="TELLOWAVE WIRELESS", memo="Card purchase",
+    dict(display="Verizon Wireless", payee="VERIZON WRLS", memo="Card purchase",
          acct="cca", cadence="monthly", kind="bill", cat="phone_internet", base=4500, drift=0.0,
          day=21, jitter=0),
-    dict(display="Dailyledger News", payee="SQ *DAILYLEDGER NEWS", memo="Card purchase",
+    dict(display="New York Times", payee="NYTIMES*DIGITAL", memo="Card purchase",
          acct="cca", cadence="monthly", kind="subscription", cat="subscriptions", base=1000, drift=0.0,
          day=22, jitter=0),
-    dict(display="Cloudnest Storage", payee="CLOUDNEST STORAGE", memo="Card purchase",
+    dict(display="Google One", payee="GOOGLE *GOOGLE ONE", memo="Card purchase",
          acct="cca", cadence="monthly", kind="subscription", cat="subscriptions", base=299, drift=0.0,
          day=3, jitter=0),
-    dict(display="Pinecrest Csa Box", payee="PINECREST CSA BOX #{s}", memo="Card purchase",
+    dict(display="Whole Foods", payee="WHOLE FOODS MKT #10234", memo="Card purchase",
          acct="cca", cadence="weekly", kind="subscription", cat="groceries", base=3200, drift=0.05,
-         start=D(2025, 11, 1), store="0077"),
-    dict(display="Tunebox Music", payee="TUNEBOX MUSIC", memo="Card purchase",
+         start=D(2025, 11, 1)),
+    dict(display="Spotify", payee="SPOTIFY USA", memo="Card purchase",
          acct="ccb", cadence="monthly", kind="subscription", cat="entertainment", base=1099, drift=0.0,
          day=14, jitter=0),
-    dict(display="Ironleaf Fitness", payee="IRONLEAF FITNESS #0188", memo="Card purchase",
+    dict(display="Planet Fitness", payee="PLANET FITNESS #0188", memo="Card purchase",
          acct="ccb", cadence="monthly", kind="subscription", cat="health", base=3500, drift=0.0,
          day=9, jitter=0),
 ]
 
+# decoy keys are computed from the payee strings (merchant_key), see DECOYS below.
 DECOYS = [
-    dict(merchantKey="archway tax prep", accountId="chk", reason="only two hits (monthly cadence needs >=3)"),
-    dict(merchantKey="interest paid", accountId="sav", reason="monthly cadence but amounts vary far beyond +-10%"),
-    dict(merchantKey="evergreen dental", accountId="chk", reason="two hits ~6 months apart (unsupported semiannual cadence)"),
-    dict(merchantKey="blue fern cafe", accountId="cca", reason="frequent but irregular dates and amounts"),
-    dict(merchantKey="trailhead fuel", accountId="chk", reason="frequent but irregular dates and amounts"),
-    dict(merchantKey="payment to juniper visa", accountId="chk", reason="monthly debt payment but amount = prior statement balance (varies >10%)"),
+    dict(merchantKey=merchant_key("ARCHWAY TAX PREP"), accountId="chk",
+         reason="only two hits (monthly cadence needs >=3)"),
+    dict(merchantKey=merchant_key("INTEREST PAID"), accountId="sav",
+         reason="monthly cadence but amounts vary far beyond +-10%"),
+    dict(merchantKey=merchant_key("RIVERSIDE DENTAL GROUP"), accountId="chk",
+         reason="two hits ~6 months apart (unsupported semiannual cadence)"),
+    dict(merchantKey=merchant_key("SQ *BLUE FERN CAFE PORTLAND OR"), accountId="cca",
+         reason="frequent but irregular dates and amounts"),
+    dict(merchantKey=merchant_key("SHELL OIL 57444 TACOMA WA"), accountId="chk",
+         reason="frequent but irregular dates and amounts"),
+    dict(merchantKey=merchant_key("PAYMENT TO JUNIPER VISA 5512"), accountId="chk",
+         reason="monthly debt payment but amount = prior statement balance (varies >10%)"),
 ]
 
 
@@ -190,9 +227,9 @@ def build(seed):
     r = RNG(seed)
     txns = []
 
-    def add(acct, date, amt, payee, memo, display, cat, kind, series=None, hidden=False):
+    def add(acct, date, amt, payee, memo, display, cat, kind, series=None, hidden=False, dcat=SAME):
         t = dict(acct=acct, date=date, amt=amt, payee=payee, memo=memo, display=display,
-                 key=display.lower(), cat=cat, kind=kind, series=series, hidden=hidden,
+                 cat=cat, dcat=cat if dcat is SAME else dcat, kind=kind, series=series, hidden=hidden,
                  order=len(txns), dup=None)
         txns.append(t)
         return t
@@ -226,8 +263,7 @@ def build(seed):
             amt = cents(base * (1 + sp["drift"] * (2 * r.r.random() - 1))) if sp["drift"] else base
             if sp["kind"] != "income":
                 amt = -abs(amt)
-            payee = sp["payee"].replace("{s}", sp.get("store", ""))
-            t = add(sp["acct"], d, amt, payee, sp["memo"], sp["display"], sp["cat"], sp["kind"], series=sid)
+            t = add(sp["acct"], d, amt, sp["payee"], sp["memo"], sp["display"], sp["cat"], sp["kind"], series=sid)
             out.append(t)
         series_txns[sid] = (sp, out)
 
@@ -242,31 +278,35 @@ def build(seed):
                 for _ in range(n):
                     day = r.ri(1, e.day)
                     amt = -r.ri(m["lo"], m["hi"])
-                    form = m["forms"].get("chk" if acct == "chk" else "cc")
+                    form = m["forms"]["cc"] if acct != "chk" else m["forms"].get("chko") \
+                        if D(s.year, s.month, 1) < D(2026, 6, 1) and "chko" in m["forms"] else m["forms"]["chk"]
                     payee = form.replace("{s}", r.pick(m["stores"])).replace("{pin}", "%04d" % r.ri(1000, 9999))
                     memo = "POS purchase" if acct == "chk" else "Card purchase"
                     kind = "fee" if m["cat"] == "fees" else "purchase"
-                    add(acct, D(s.year, s.month, day), amt, payee, memo, m["display"], m["cat"], kind)
+                    add(acct, D(s.year, s.month, day), amt, payee, memo, m["display"], m["cat"], kind,
+                        dcat=m["dcat"])
 
     # fixed-date one-offs: decoys, refund, big promo purchase
-    dental = POOL_BY_KEY["evergreen dental"]
-    add("chk", D(2026, 1, 20), -8000, "EVERGREEN DENTAL GROUP", "POS purchase", dental["display"], "health", "purchase")
-    add("chk", D(2026, 7, 20), -8000, "EVERGREEN DENTAL GROUP", "POS purchase", dental["display"], "health", "purchase")
-    add("chk", D(2026, 2, 3), -12000, "ARCHWAY TAX PREP", "POS purchase", "Archway Tax Prep", "fees", "purchase")
-    add("chk", D(2026, 3, 3), -8500, "ARCHWAY TAX PREP", "POS purchase", "Archway Tax Prep", "fees", "purchase")
-    add("cca", D(2026, 5, 17), 4599, "ORCHARDMART #1190 SEATTLE WA", "Card refund", "Orchardmart", "shopping", "refund")
-    promo = add("ccb", D(2026, 1, 10), -120000, "BRIGHTHOME FURNITURE, SEATTLE WA", "Card purchase",
-                "Brighthome Furniture", "shopping", "purchase")
+    dental = POOL_BY_NAME["Riverside Dental Group"]
+    add("chk", D(2026, 1, 20), -8000, "RIVERSIDE DENTAL GROUP", "POS purchase", dental["display"], "health", "purchase")
+    add("chk", D(2026, 7, 20), -8000, "RIVERSIDE DENTAL GROUP", "POS purchase", dental["display"], "health", "purchase")
+    add("chk", D(2026, 2, 3), -12000, "ARCHWAY TAX PREP", "POS purchase", "Archway Tax Prep", "fees", "purchase",
+        dcat=None)
+    add("chk", D(2026, 3, 3), -8500, "ARCHWAY TAX PREP", "POS purchase", "Archway Tax Prep", "fees", "purchase",
+        dcat=None)
+    add("cca", D(2026, 5, 17), 4599, "TARGET 00027394 SEATTLE WA", "Card refund", "Target", "shopping", "refund")
+    promo = add("ccb", D(2026, 1, 10), -120000, "ASHLEY FURNITURE, SEATTLE WA", "Card purchase",
+                "Ashley Furniture", "shopping", "purchase")
     add("chk", HIDDEN_FEE["date"], HIDDEN_FEE["amount"], HIDDEN_FEE["payee"], "Fee", "Wire Fee", "fees", "fee",
         hidden=True)
 
     # same-day identical duplicate charges (both are real)
     dup_groups = []
     for acct, d, amt, payee, disp, cat, memo in [
-        ("chk", D(2026, 2, 24), -1450, "SQ *BLUE FERN CAFE 0042 PORTLAND OR", "Blue Fern Cafe", "dining", "POS purchase"),
-        ("cca", D(2026, 6, 13), -1275, "TST* HARBOR TACO 1187", "Harbor Taco", "dining", "Card purchase"),
-        ("chk", D(2026, 9, 10), -4200, "POS DEBIT 5521 TRAILHEAD FUEL #2210 TACOMA WA", "Trailhead Fuel", "fuel", "POS purchase"),
-        ("ccb", D(2026, 8, 22), -3380, "GREENLEAF MARKET #4471 SEATTLE WA", "Greenleaf Market", "groceries", "Card purchase"),
+        ("chk", D(2026, 2, 24), -1450, "SQ *BLUE FERN CAFE PORTLAND OR", "Blue Fern Cafe", "dining", "POS purchase"),
+        ("cca", D(2026, 6, 13), -1275, "CHIPOTLE 1187", "Chipotle", "dining", "Card purchase"),
+        ("chk", D(2026, 9, 10), -4200, "POS DEBIT 5521 SHELL OIL 57444 TACOMA WA", "Shell Oil", "fuel", "POS purchase"),
+        ("ccb", D(2026, 8, 22), -3380, "TRADER JOE'S #0552 TACOMA WA", "Trader Joe's", "groceries", "Card purchase"),
     ]:
         pair = [add(acct, d, amt, payee, memo, disp, cat, "purchase") for _ in range(2)]
         for p in pair:
@@ -381,7 +421,7 @@ def statements(by_acct):
             prev_close = true_close
     o = OVERLAP
     lst = by_acct[o["account"]]
-    opening = balance_before(lst, 400000, o["start"])
+    opening = balance_before(lst, next(a for a in ACCOUNTS if a["id"] == o["account"])["opening"], o["start"])
     win = [t for t in lst if o["start"] <= t["date"] <= o["end"]]
     vis = [t for t in win if not t["hidden"]]
     close = opening + sum(t["amt"] for t in win)
@@ -417,11 +457,22 @@ def build_truth(seed):
         n = int(t["id"].split("-")[1])
         t["fitid"] = ("%s%s%04d" % (t["acct"].upper(), t["date"].strftime("%Y%m%d"), n)) if ofx else None
 
+    for t in g["txns"]:
+        if t["hidden"]:
+            continue
+        # OFX NAME is limited to 32 chars: banks truncate, so the written payee is the cut one.
+        full = merchant_key(t["payee"])
+        if t["fitid"]:
+            t["payee"] = t["payee"][:OFX_NAME_MAX].rstrip()
+        t["key"] = merchant_key(t["payee"])
+        if t["key"] != full:
+            raise ValueError("OFX truncation changed merchantKey: %r -> %r" % (t["payee"], t["key"]))
+
     def jt(t):
         return dict(id=t["id"], accountId=t["acct"], date=t["date"].isoformat(), amountCents=t["amt"],
                     rawPayee=t["payee"], memo=t["memo"], kind=t["kind"], merchantKey=t["key"],
-                    merchant=t["display"], categoryId=t["cat"], fitid=t["fitid"], files=t["files"],
-                    seriesId=t["series"])
+                    merchant=t["display"], categoryId=t["cat"], defaultCategoryId=t["dcat"],
+                    fitid=t["fitid"], files=t["files"], seriesId=t["series"])
 
     visible = []
     for a in ACCOUNTS:
@@ -429,7 +480,6 @@ def build_truth(seed):
     truth_txns = [jt(t) for t in visible]
 
     # statements
-    first_idx = {}
     st_json = []
     for s in stmts:
         bad = s["gap"] != 0
@@ -444,7 +494,7 @@ def build_truth(seed):
         ts = sorted(ts, key=lambda t: (t["date"], t["order"]))
         amts = [t["amt"] for t in ts]
         recurring.append(dict(
-            id=sid, merchantKey=sp["display"].lower(), merchant=sp["display"], accountId=sp["acct"],
+            id=sid, merchantKey=ts[0]["key"], merchant=sp["display"], accountId=sp["acct"],
             cadence=sp["cadence"], kind=sp["kind"], categoryId=sp["cat"],
             charges=[dict(txnId=t["id"], date=t["date"].isoformat(), amountCents=t["amt"]) for t in ts],
             typicalAmountCents=statistics.median_low(amts),
@@ -466,7 +516,7 @@ def build_truth(seed):
     promos = [dict(accountId="ccb", type="deferred_interest", merchantKey=p["key"], merchant=p["display"],
                    purchaseTxnId=p["id"], principalCents=120000, purchaseDate=p["date"].isoformat(),
                    promoEndDate="2027-01-10", termMonths=12, aprBps=2999,
-                   minMonthlyPaymentCents=16000, payoffMonthlyCents=10000,
+                   minMonthlyPaymentCents=3600, payoffMonthlyCents=10000,
                    note="Interest accrues from purchase date at aprBps and is charged retroactively "
                         "if principal is not fully paid by promoEndDate.")]
 
