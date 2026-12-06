@@ -31,3 +31,30 @@ describe('labels', () => {
     for (const l of labels) expect(l.label?.length ?? 0).toBeGreaterThan(0);
   });
 });
+
+describe('fixture ledger contract', () => {
+  it('every public output satisfies the Resolved contract and the demo scenarios are present', async () => {
+    const { buildFixtureLedger, FIXTURE_MONTH, FIXTURE_MONTHS, FIXTURE_TODAY } = await import('../src/fixtures');
+    const { detectRecurring } = await import('../src/detect');
+    const { reviewSubscriptions } = await import('../src/subscriptions');
+    const t = buildFixtureLedger();
+    const caps = [{ categoryId: 'groceries', capCents: 40000, factId: 'f-g' }];
+    const series = detectRecurring(t);
+    const reviews = reviewSubscriptions(series, FIXTURE_TODAY);
+    let n = 0;
+    n += assertResolvedContract(spendByCategory(t, FIXTURE_MONTH));
+    n += assertResolvedContract(monthlySeries(t, FIXTURE_MONTHS));
+    n += assertResolvedContract(topMerchants(t, { from: '2026-06-01', to: '2026-11-30' }, 10));
+    n += assertResolvedContract(overspendFlags(t, FIXTURE_MONTH, caps));
+    n += assertResolvedContract(reviews);
+    n += assertResolvedContract(series);
+    expect(n).toBeGreaterThan(100);
+    expect(buildFixtureLedger()).toEqual(t); // deterministic
+    expect(reviews.find((r) => r.merchant === 'Streamy')!.priceHike).toBeDefined();
+    expect(reviews.find((r) => r.merchant === 'CloudBox')!.missed).toBeDefined();
+    expect(reviews.find((r) => r.merchant === 'PrimeShip')!.cadence).toBe('yearly');
+    expect(reviews.find((r) => r.merchant === 'SafeHome Insurance')!.cadence).toBe('quarterly');
+    expect(series.find((s) => s.merchant === 'Acme Payroll')!.cadence).toBe('biweekly');
+    expect(overspendFlags(t, FIXTURE_MONTH).map((f) => f.categoryId)).toContain('dining');
+  });
+});
