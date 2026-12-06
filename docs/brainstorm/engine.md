@@ -5,7 +5,7 @@
 ## Who's here
 - Brainstorm: Engine
 - Lead: Engine Lead · M3 math core
-- Workers: 2
+- Workers: 0
 
 ## Done when
 - E1–E7 of `docs/PLAN_ENGINE_M3.md` merged to main with reviewer PASS, and `npm run demo -- fixtures/promo-cliff.json` (in packages/engine) prints the ledger, the strategy comparison and the asks.
@@ -18,11 +18,15 @@
 - (auto) Tryable build = demo CLI over 3 fixtures. No UI in this lane.
 - Plan: `docs/PLAN_ENGINE_M3.md` (blocks E1–E7).
 
+## Decided (cont.)
+- (auto) Unknown APR default 24%, range 10–36%. Demo runs via tsx devDep. Merge gate adds a scratch-merge of main + frozen install + `pnpm -r typecheck/test`.
+
 ## Open
 - (none blocking) RPC wrapping is owned by `@core-2`.
-- (in flight as E1b) Core published @clearpath/contract at 07a1117; Engine swaps to it.
+
 
 ## In flight
-- Lead rn-181600111243. E1–E3 PASS (Gemini 0/1/2), merged to main cc07b34. E4–E5 in progress, carrying the review's 1 Medium (stale payoffMonth after a new charge) + 2 Lows.
-- Note: vitest 5 (pnpm 12 blocks esbuild without Core's root); revisit when Core B0 lands.
-- E1–E3 PASS (Review 0/1/2 d07416a) → merged to main cc07b34. Next: E4–E5.
+- Lead rn-181600111243. On main: E1–E3 cc07b34, E1b b763379, E4–E5 cbcc1c5.
+- On branch engine-m3 (not merged): E6 a395d6f + E4–E5 lows 34c7db3, E7 demo 8cd3ab6. Waiting on the lead's Gemini review → merge.
+- Buddy ran the demo in the worktree (`pnpm run demo -- fixtures/promo-cliff.json`): ledger, strategy comparison, goal answers and asks all printed.
+- After E6–E7 merge, nothing Open → post looks-done.

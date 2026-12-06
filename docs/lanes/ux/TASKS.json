@@ -1,10 +1,10 @@
 {
   "laneId": "ux",
-  "updatedAt": "2026-12-06T04:02:49.132Z",
+  "updatedAt": "2026-12-06T04:39:31.240Z",
   "units": [
     {
       "id": "UX-RPC-SWAP",
-      "goal": "Replace packages/ui mock RPC client with Core's real RPC (incl. sources.describe in Core M1). Type swap split out as UX-CONTRACT-SWAP.",
+      "goal": "Replace packages/ui mock RPC client with Core's real RPC. Methods UX needs beyond reads: sources.describe (Core M1), import(File[]), resolveQueueCard, getDebtPlan({goal,extraPaymentCents,payFirstDebtId}), setTxnCategory, setCategoryRule (@import rule), updateGoal, setCardFact(cardId,{aprBps?,minPaymentCents?,promoEndsOn?}) -> source user / SourceRef fact.",
       "files": [
         "packages/ui/src/lib/rpc/client.ts"
       ],
@@ -16,9 +16,9 @@
       "goal": "Scaffold + mock RPC + fixtures",
       "files": [],
       "doneCheck": "",
-      "status": "running",
+      "status": "done",
       "branch": "ux-m4-b1",
-      "commit": "5afdf5f"
+      "commit": "5b4d896"
     },
     {
       "id": "UX-CONTRACT-SWAP",
@@ -29,7 +29,18 @@
         "packages/ui/package.json"
       ],
       "doneCheck": "",
-      "status": "todo"
+      "status": "done",
+      "branch": "ux-contract-swap",
+      "commit": "5529bf6"
+    },
+    {
+      "id": "UX-TS7",
+      "goal": "packages/ui: drop local typescript ^6 pin once svelte-check supports TS 7 (workaround from UX-CONTRACT-SWAP 9b9e880)",
+      "files": [
+        "packages/ui/package.json"
+      ],
+      "doneCheck": "",
+      "status": "blocked"
     }
   ]
 }
