@@ -38,7 +38,7 @@ export {
   type SourceRefKind,
   type StatedResolved,
   type UserResolved,
-} from './contract-local.js';
+} from '@clearpath/contract';
 
 export {
   createUuidV7Generator,

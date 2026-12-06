@@ -564,7 +564,9 @@ export function buildMappingProposal(rows: readonly string[][]): MappingProposal
     const memoConf = confidence.memo;
     columns.description = memoIdx;
     confidence.description = memoConf;
-    guesses.description = guesses.memo;
+    if (guesses.memo !== undefined) {
+      guesses.description = guesses.memo;
+    }
     delete columns.memo;
     confidence.memo = 0;
     delete guesses.memo;

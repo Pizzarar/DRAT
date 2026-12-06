@@ -13,7 +13,7 @@ import {
   type SourceRef,
 } from '../src/index.js';
 
-describe('contract-local (Resolved<T> + SourceRef)', () => {
+describe('@clearpath/contract integration (Resolved<T> + SourceRef)', () => {
   it('enforces discriminated union at compile time (derived requires math)', () => {
     // @ts-expect-error — source:'derived' without `math` must fail to compile
     const invalidDerived: Resolved<number> = {
@@ -29,12 +29,15 @@ describe('contract-local (Resolved<T> + SourceRef)', () => {
     expect(SOURCE_REF_KINDS).toContain(validRef.kind);
   });
 
-  it('constructs stated, userSet, assumed, and derived Resolved values via helpers', () => {
+  it('constructs stated, userSet, assumed, and derived Resolved values via @clearpath/contract helpers', () => {
     const stmtId = uuidv7();
     const txnId = uuidv7();
     const overrideId = uuidv7();
 
-    const s = stated(250000, [{ kind: 'statement', id: stmtId }], undefined, 'opening');
+    const s = stated(250000, {
+      from: [{ kind: 'statement', id: stmtId }],
+      label: 'opening',
+    });
     expect(s).toEqual({
       value: 250000,
       source: 'statement',

@@ -38,17 +38,22 @@ export function parseStatement(
   const format = detectFormatFromNameOrContent(options.fileName, input);
 
   if (format === 'ofx' || format === 'qfx') {
-    const statement = parseOfx(input, {
-      format,
-      accountId: options.accountId,
-    });
+    const ofxOpts: { format: 'ofx' | 'qfx'; accountId?: string } = { format };
+    if (options.accountId !== undefined) {
+      ofxOpts.accountId = options.accountId;
+    }
+    const statement = parseOfx(input, ofxOpts);
     return { kind: 'parsed', statement };
   }
 
-  return parseCsv(input, {
-    accountId: options.accountId,
-    profiles: options.profiles,
-  });
+  const csvOpts: { accountId?: string; profiles?: readonly import('../types.js').CsvProfile[] } = {};
+  if (options.accountId !== undefined) {
+    csvOpts.accountId = options.accountId;
+  }
+  if (options.profiles !== undefined) {
+    csvOpts.profiles = options.profiles;
+  }
+  return parseCsv(input, csvOpts);
 }
 
 export { parseOfx, parseOfxDate } from './ofx.js';

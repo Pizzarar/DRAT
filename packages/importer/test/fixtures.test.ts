@@ -40,11 +40,19 @@ describe.skipIf(statementFiles.length === 0)(
         const ext = extname(fileName).toLowerCase();
         const isCsv = ext === '.csv';
 
-        let res = parseStatement(bytes, {
+        const parseOpts: {
+          fileName: string;
+          accountId?: string;
+          profiles: CsvProfile[];
+        } = {
           fileName,
-          accountId: isCsv ? `csv-${fileName.split('_')[0]}` : undefined,
           profiles: confirmedProfiles,
-        });
+        };
+        if (isCsv) {
+          parseOpts.accountId = `csv-${fileName.split('_')[0]}`;
+        }
+
+        let res = parseStatement(bytes, parseOpts);
 
         if (res.kind === 'needs-mapping') {
           expect(isCsv).toBe(true);
